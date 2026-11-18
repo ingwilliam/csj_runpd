@@ -1,8 +1,13 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { RetryButton } from "@/components/retry-button";
-import { BackendError, listRolesInBackend, listUsuariosInBackend } from "@/lib/backend/client";
-import type { Rol, UsuariosPaginados } from "@/lib/backend/types";
+import {
+  BackendError,
+  listConsejosSeccionalesInBackend,
+  listRolesInBackend,
+  listUsuariosInBackend,
+} from "@/lib/backend/client";
+import type { ConsejoSeccional, Rol, UsuariosPaginados } from "@/lib/backend/types";
 import { ROLE_ADMINISTRADOR_DEL_SISTEMA } from "@/lib/auth/modules";
 import { getSession } from "@/lib/auth/session-claims";
 import { UsersManager } from "./users-manager";
@@ -13,7 +18,7 @@ type UsersPanelProps = {
 };
 
 /**
- * Carga la página de usuarios y el catálogo de roles desde el backend.
+ * Carga la página de usuarios y los catálogos de roles y consejos desde el backend.
  * Sin el rol de administrador envía de vuelta al panel; sin sesión, al login.
  * Debe renderizarse dentro de un `<Suspense>` porque lee la cookie y los parámetros de URL.
  */
@@ -30,11 +35,12 @@ export async function UsersPanel({ searchParams }: UsersPanelProps) {
     redirect("/dashboard");
   }
 
-  // Paso 1: consultar usuarios y roles en paralelo; el try solo cubre las llamadas, no el JSX.
+  // Paso 1: consultar usuarios, roles y consejos en paralelo; el try solo cubre las llamadas, no el JSX.
   let resultado: UsuariosPaginados;
   let roles: Rol[];
+  let consejos: ConsejoSeccional[];
   try {
-    [resultado, roles] = await Promise.all([
+    [resultado, roles, consejos] = await Promise.all([
       listUsuariosInBackend(session.token, {
         pagina: filtros.pagina,
         tamano: TAMANO_PAGINA,
@@ -42,6 +48,7 @@ export async function UsersPanel({ searchParams }: UsersPanelProps) {
         estado: filtros.estado,
       }),
       listRolesInBackend(session.token),
+      listConsejosSeccionalesInBackend(session.token),
     ]);
   } catch (error) {
     // Un 401 significa que el token venció: se vuelve a pedir inicio de sesión.
@@ -71,6 +78,7 @@ export async function UsersPanel({ searchParams }: UsersPanelProps) {
     <UsersManager
       resultado={resultado}
       roles={roles.filter((rol) => rol.activo)}
+      consejos={consejos.filter((consejo) => consejo.activo)}
       usuarioActualId={session.usuarioId}
       busqueda={filtros.busqueda}
       estado={filtros.estado}

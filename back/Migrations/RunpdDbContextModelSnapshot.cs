@@ -156,6 +156,163 @@ namespace Runpd.Api.Migrations
                     b.ToTable("Despachos", (string)null);
                 });
 
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaAdministrador", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("Id");
+
+                    b.Property<Guid>("DespachoId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("DespachoId");
+
+                    b.Property<Guid>("MedidaId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("MedidaId");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("UsuarioId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DespachoId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("MedidaId", "DespachoId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MedidasAdministradores_Despacho");
+
+                    b.ToTable("MedidasAdministradores", (string)null);
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaDescongestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("Id");
+
+                    b.Property<int>("AcuerdoAnio")
+                        .HasColumnType("int")
+                        .HasColumnName("AcuerdoAnio");
+
+                    b.Property<string>("AcuerdoArchivo")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)")
+                        .HasColumnName("AcuerdoArchivo");
+
+                    b.Property<string>("AcuerdoNumero")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("AcuerdoNumero");
+
+                    b.Property<Guid>("ConsejoSeccionalId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ConsejoSeccionalId");
+
+                    b.Property<Guid>("CreadoPorUsuarioId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("CreadoPorUsuarioId");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("Descripcion");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("Estado");
+
+                    b.Property<DateOnly>("FechaFin")
+                        .HasColumnType("date")
+                        .HasColumnName("FechaFin");
+
+                    b.Property<DateOnly>("FechaInicio")
+                        .HasColumnType("date")
+                        .HasColumnName("FechaInicio");
+
+                    b.Property<DateTime>("FechaRegistroUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("FechaRegistroUtc");
+
+                    b.Property<int?>("ResolucionAnio")
+                        .HasColumnType("int")
+                        .HasColumnName("ResolucionAnio");
+
+                    b.Property<string>("ResolucionArchivo")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)")
+                        .HasColumnName("ResolucionArchivo");
+
+                    b.Property<string>("ResolucionNumero")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("ResolucionNumero");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsejoSeccionalId");
+
+                    b.HasIndex("CreadoPorUsuarioId");
+
+                    b.HasIndex("AcuerdoNumero", "AcuerdoAnio", "ConsejoSeccionalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MedidasDescongestion_Acuerdo")
+                        .HasFilter("[Estado] <> 'Anulada'");
+
+                    b.ToTable("MedidasDescongestion", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MedidasDescongestion_Estado", "[Estado] IN ('Creada', 'Notificada', 'Anulada')");
+
+                            t.HasCheckConstraint("CK_MedidasDescongestion_Vigencia", "[FechaFin] > [FechaInicio]");
+                        });
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaDistribucion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("Id");
+
+                    b.Property<Guid>("DespachoDestinoId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("DespachoDestinoId");
+
+                    b.Property<Guid>("DespachoOrigenId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("DespachoOrigenId");
+
+                    b.Property<Guid>("MedidaId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("MedidaId");
+
+                    b.Property<int>("ProcesosAutorizados")
+                        .HasColumnType("int")
+                        .HasColumnName("ProcesosAutorizados");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DespachoDestinoId");
+
+                    b.HasIndex("DespachoOrigenId");
+
+                    b.HasIndex("MedidaId", "DespachoOrigenId", "DespachoDestinoId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MedidasDistribuciones_Ruta");
+
+                    b.ToTable("MedidasDistribuciones", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MedidasDistribuciones_OrigenDistintoDestino", "[DespachoOrigenId] <> [DespachoDestinoId]");
+
+                            t.HasCheckConstraint("CK_MedidasDistribuciones_ProcesosPositivos", "[ProcesosAutorizados] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Runpd.Api.Features.Roles.Rol", b =>
                 {
                     b.Property<Guid>("Id")
@@ -634,6 +791,10 @@ namespace Runpd.Api.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("Activo");
 
+                    b.Property<Guid?>("ConsejoSeccionalId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("ConsejoSeccionalId");
+
                     b.Property<string>("Contrasena")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)")
@@ -676,6 +837,9 @@ namespace Runpd.Api.Migrations
                         .HasColumnName("SegundoNombre");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConsejoSeccionalId")
+                        .HasDatabaseName("IX_Usuarios_ConsejoSeccionalId");
 
                     b.HasIndex("CorreoElectronico")
                         .IsUnique()
@@ -732,6 +896,63 @@ namespace Runpd.Api.Migrations
                         .WithMany()
                         .HasForeignKey("SubEspecialidadId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaAdministrador", b =>
+                {
+                    b.HasOne("Runpd.Api.Features.Despachos.Despacho", null)
+                        .WithMany()
+                        .HasForeignKey("DespachoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Runpd.Api.Features.Medidas.MedidaDescongestion", null)
+                        .WithMany()
+                        .HasForeignKey("MedidaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Runpd.Api.Features.Usuarios.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaDescongestion", b =>
+                {
+                    b.HasOne("Runpd.Api.Features.TablasMaestras.ConsejosSeccionales.MaestraConsejoSeccional", null)
+                        .WithMany()
+                        .HasForeignKey("ConsejoSeccionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Runpd.Api.Features.Usuarios.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CreadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Medidas.MedidaDistribucion", b =>
+                {
+                    b.HasOne("Runpd.Api.Features.Despachos.Despacho", null)
+                        .WithMany()
+                        .HasForeignKey("DespachoDestinoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Runpd.Api.Features.Despachos.Despacho", null)
+                        .WithMany()
+                        .HasForeignKey("DespachoOrigenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Runpd.Api.Features.Medidas.MedidaDescongestion", null)
+                        .WithMany()
+                        .HasForeignKey("MedidaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Runpd.Api.Features.Roles.UsuarioRol", b =>
@@ -846,6 +1067,16 @@ namespace Runpd.Api.Migrations
                         .WithMany()
                         .HasForeignKey("EspecialidadId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Runpd.Api.Features.Usuarios.Usuario", b =>
+                {
+                    b.HasOne("Runpd.Api.Features.TablasMaestras.ConsejosSeccionales.MaestraConsejoSeccional", "ConsejoSeccional")
+                        .WithMany()
+                        .HasForeignKey("ConsejoSeccionalId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ConsejoSeccional");
                 });
 
             modelBuilder.Entity("Runpd.Api.Features.Roles.Rol", b =>

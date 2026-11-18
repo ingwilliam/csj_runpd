@@ -66,5 +66,17 @@ public sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
         constructor.HasIndex(usuario => usuario.CorreoElectronico)
             .IsUnique()
             .HasDatabaseName("UX_Usuarios_CorreoElectronico");
+
+        constructor.Property(usuario => usuario.ConsejoSeccionalId)
+            .HasColumnName("ConsejoSeccionalId");
+
+        // Restrict: no se puede borrar un consejo mientras tenga administradores asignados.
+        constructor.HasOne(usuario => usuario.ConsejoSeccional)
+            .WithMany()
+            .HasForeignKey(usuario => usuario.ConsejoSeccionalId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        constructor.HasIndex(usuario => usuario.ConsejoSeccionalId)
+            .HasDatabaseName("IX_Usuarios_ConsejoSeccionalId");
     }
 }

@@ -18,7 +18,17 @@ public enum EstadoCrearUsuario
     /// <summary>
     /// Uno o más roles solicitados no existen o están inactivos.
     /// </summary>
-    RolInvalido
+    RolInvalido,
+
+    /// <summary>
+    /// El usuario tiene el rol de Administrador del Consejo Seccional y no se indicó consejo.
+    /// </summary>
+    ConsejoRequerido,
+
+    /// <summary>
+    /// El consejo seccional indicado no existe o está inactivo.
+    /// </summary>
+    ConsejoInvalido
 }
 
 /// <summary>

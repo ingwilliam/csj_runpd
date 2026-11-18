@@ -103,6 +103,14 @@ export function UserDetailDialog({
               </dt>
               <dd className="text-sm break-all text-slate-800">{detalle.correoElectronico}</dd>
             </div>
+            {detalle.consejoSeccionalNombre && (
+              <div className="space-y-1">
+                <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+                  Consejo seccional
+                </dt>
+                <dd className="text-sm text-slate-800">{detalle.consejoSeccionalNombre}</dd>
+              </div>
+            )}
             <div className="space-y-1">
               <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
                 <CalendarDays className="h-3.5 w-3.5" />

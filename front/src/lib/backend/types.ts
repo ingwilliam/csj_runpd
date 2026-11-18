@@ -73,11 +73,15 @@ export type UsuarioDatos = {
 export type CrearUsuarioRequest = UsuarioDatos & {
   contrasena: string;
   roles?: string[];
+  /** Obligatorio solo si se asigna el rol de Administrador del Consejo Seccional. */
+  consejoSeccionalId?: string | null;
 };
 
 /** Cuerpo de PUT /api/usuarios/{id}. Si se envían roles, reemplazan los actuales. */
 export type ActualizarUsuarioRequest = UsuarioDatos & {
   roles?: string[];
+  /** Valor final del consejo: el backend lo borra si no se envía con el rol de consejo. */
+  consejoSeccionalId?: string | null;
 };
 
 /** Estado por el que se puede filtrar el listado de usuarios. */
@@ -103,6 +107,133 @@ export type Usuario = {
   /** Fecha de creación en formato ISO 8601 (UTC). */
   fechaCreacionUtc: string;
   roles: RolAsignado[];
+  consejoSeccionalId: string | null;
+  consejoSeccionalNombre: string | null;
+};
+
+/** Despacho seleccionable al registrar una medida (GET /api/medidas/opciones). */
+export type OpcionDespachoMedida = {
+  id: string;
+  codigo: string;
+  nombre: string;
+};
+
+/** Administrador de despacho seleccionable al registrar una medida (GET /api/medidas/opciones). */
+export type OpcionUsuarioMedida = {
+  id: string;
+  primerNombre: string;
+  segundoNombre: string | null;
+  primerApellido: string;
+  segundoApellido: string | null;
+  correoElectronico: string;
+};
+
+/** Respuesta de GET /api/medidas/opciones: despachos y usuarios del consejo del usuario autenticado. */
+export type OpcionesMedidas = {
+  despachos: OpcionDespachoMedida[];
+  usuarios: OpcionUsuarioMedida[];
+};
+
+/** Estado de una medida de descongestión. */
+export type EstadoMedida = "Creada" | "Notificada" | "Anulada";
+
+/** Medida del listado GET /api/medidas. */
+export type MedidaResumen = {
+  id: string;
+  consejoSeccionalNombre: string;
+  acuerdoNumero: string;
+  acuerdoAnio: number;
+  fechaInicio: string;
+  fechaFin: string;
+  descripcion: string | null;
+  resolucionNumero: string | null;
+  resolucionAnio: number | null;
+  totalDistribuciones: number;
+  /** Fecha de registro en formato ISO 8601 (UTC). */
+  fechaRegistroUtc: string;
+  estado: EstadoMedida;
+};
+
+/** Filtros disponibles para el listado de medidas según su estado. */
+export type EstadoFiltroMedidas = "todos" | "creadas" | "notificadas" | "anuladas";
+
+/** Parámetros de consulta de GET /api/medidas. */
+export type ListarMedidasParams = {
+  pagina?: number;
+  tamano?: number;
+  busqueda?: string;
+  estado?: EstadoFiltroMedidas;
+};
+
+/** Página de medidas devuelta por GET /api/medidas. */
+export type MedidasPaginadas = {
+  items: MedidaResumen[];
+  pagina: number;
+  tamano: number;
+  /** Medidas que cumplen la búsqueda y el estado. */
+  total: number;
+  totalPaginas: number;
+  /** Total de medidas, sin búsqueda ni estado. */
+  totalMedidas: number;
+  /** Total de medidas creadas, sin búsqueda. */
+  totalCreadas: number;
+  /** Total de medidas notificadas, sin búsqueda. */
+  totalNotificadas: number;
+  /** Total de medidas anuladas, sin búsqueda. */
+  totalAnuladas: number;
+};
+
+/** Traslado de procesos dentro del detalle de una medida. */
+export type DistribucionMedida = {
+  despachoOrigenId: string;
+  despachoOrigenCodigo: string;
+  despachoOrigenNombre: string;
+  despachoDestinoId: string;
+  despachoDestinoCodigo: string;
+  despachoDestinoNombre: string;
+  procesosAutorizados: number;
+};
+
+/** Administrador asignado a un despacho dentro del detalle de una medida. */
+export type AdministradorMedida = {
+  despachoId: string;
+  despachoCodigo: string;
+  despachoNombre: string;
+  primerNombre: string;
+  segundoNombre: string | null;
+  primerApellido: string;
+  segundoApellido: string | null;
+  correoElectronico: string;
+  usuarioId: string;
+};
+
+/** Detalle de una medida: GET /api/medidas/{id}. */
+export type MedidaDetalle = {
+  id: string;
+  consejoSeccionalId: string;
+  consejoSeccionalNombre: string;
+  acuerdoNumero: string;
+  acuerdoAnio: number;
+  acuerdoArchivo: string;
+  fechaInicio: string;
+  fechaFin: string;
+  descripcion: string | null;
+  resolucionNumero: string | null;
+  resolucionAnio: number | null;
+  resolucionArchivo: string | null;
+  fechaRegistroUtc: string;
+  estado: EstadoMedida;
+  distribuciones: DistribucionMedida[];
+  administradores: AdministradorMedida[];
+};
+
+/** Consejo seccional del catálogo GET /api/maestras/consejos-seccionales. */
+export type ConsejoSeccional = {
+  id: string;
+  nombre: string;
+  activo: boolean;
+  /** Fecha de creación en formato ISO 8601 (UTC). */
+  fechaCreacionUtc: string;
 };
 
 /** Página de usuarios devuelta por GET /api/usuarios. */

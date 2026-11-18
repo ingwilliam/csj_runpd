@@ -23,7 +23,17 @@ public enum EstadoCambiarRoles
     /// <summary>
     /// La operación dejaría al sistema sin administradores activos.
     /// </summary>
-    SinAdministrador
+    SinAdministrador,
+
+    /// <summary>
+    /// El usuario tendría el rol de Administrador del Consejo Seccional y no tiene consejo.
+    /// </summary>
+    ConsejoRequerido,
+
+    /// <summary>
+    /// El consejo seccional asignado al usuario no existe o está inactivo.
+    /// </summary>
+    ConsejoInvalido
 }
 
 /// <summary>

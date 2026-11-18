@@ -1,6 +1,12 @@
 /** Rol con acceso a la administración de usuarios; el backend exige el mismo rol en GET /api/usuarios. */
 export const ROLE_ADMINISTRADOR_DEL_SISTEMA = "Administrador del sistema";
 
+/** Rol que administra un consejo seccional; exige un consejo asignado al usuario. */
+export const ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL = "Administrador del Consejo Seccional";
+
+/** Rol que administra un despacho; puede tener un consejo seccional asignado de forma opcional. */
+export const ROLE_ADMINISTRADOR_DEL_DESPACHO = "Administrador del Despacho";
+
 /** Rol que administra la UDAE y único autorizado a escribir despachos. */
 export const ROLE_ADMINISTRADOR_UDAE = "Administrador de la UDAE";
 
@@ -31,6 +37,13 @@ export const MODULES: AppModule[] = [
     description: "Consulta y administra los despachos judiciales registrados.",
     href: "/dashboard/despachos",
     roles: [ROLE_ADMINISTRADOR_UDAE, ROLE_CONSULTA, ROLE_ADMINISTRADOR_DEL_SISTEMA],
+  },
+  {
+    id: "medidas",
+    title: "Gestión de medidas de descongestión",
+    description: "Registra y consulta las medidas de descongestión del consejo seccional.",
+    href: "/dashboard/medidas",
+    roles: [ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL, ROLE_ADMINISTRADOR_DEL_SISTEMA],
   },
 ];
 

@@ -5,6 +5,7 @@ import type {
   CambiarContrasenaRequest,
   Circuito,
   CrearDespachoRequest,
+  ConsejoSeccional,
   CrearUsuarioRequest,
   Departamento,
   Despacho,
@@ -14,10 +15,14 @@ import type {
   Especialidad,
   Jurisdiccion,
   ListarDespachosParams,
+  ListarMedidasParams,
   ListarUsuariosParams,
   LoginRequest,
   LoginResponse,
+  MedidaDetalle,
+  MedidasPaginadas,
   Municipio,
+  OpcionesMedidas,
   Perfil,
   RecuperarContrasenaRequest,
   ResolverTerritorioResponse,
@@ -361,7 +366,7 @@ async function requestDespachos(
     ...init,
     headers: {
       Accept: "application/json",
-      ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${accessToken}`,
     },
     cache: "no-store",
@@ -379,6 +384,196 @@ async function requestDespachos(
   }
 
   return response;
+}
+
+/**
+ * Obtiene una página de medidas. El backend limita los resultados al consejo del usuario,
+ * salvo al Administrador del sistema, que ve todos.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param params Página, tamaño y búsqueda por número de acuerdo.
+ * @returns La página de medidas.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listMedidasInBackend(
+  accessToken: string,
+  params: ListarMedidasParams = {},
+): Promise<MedidasPaginadas> {
+  const query = new URLSearchParams({
+    pagina: String(params.pagina ?? 1),
+    tamano: String(params.tamano ?? 20),
+  });
+  const busqueda = params.busqueda?.trim();
+  if (busqueda) {
+    query.set("busqueda", busqueda);
+  }
+  if (params.estado && params.estado !== "todos") {
+    query.set("estado", params.estado);
+  }
+
+  const response = await requestMedidas(accessToken, `?${query.toString()}`);
+  return (await response.json()) as MedidasPaginadas;
+}
+
+/**
+ * Obtiene el detalle de una medida con sus distribuciones y administradores.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador de la medida.
+ * @returns El detalle de la medida.
+ * @throws {BackendError} Si la medida no existe o el backend responde con otro error HTTP.
+ */
+export async function getMedidaInBackend(accessToken: string, id: string): Promise<MedidaDetalle> {
+  const response = await requestMedidas(accessToken, `/${encodeURIComponent(id)}`);
+  return (await response.json()) as MedidaDetalle;
+}
+
+/**
+ * Actualiza una medida con sus datos, archivos opcionales, distribuciones y administradores.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador de la medida.
+ * @param formulario Formulario multipart con los datos y los archivos que se quieran reemplazar.
+ * @throws {BackendError} Si la medida está anulada (409), los datos no son válidos (400) u otro error HTTP.
+ */
+export async function updateMedidaInBackend(
+  accessToken: string,
+  id: string,
+  formulario: FormData,
+): Promise<void> {
+  await requestMedidas(accessToken, `/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: formulario,
+  });
+}
+
+/**
+ * Solicita al backend el archivo del acuerdo o de la resolución de una medida.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador de la medida.
+ * @param tipo Tipo de archivo: `acuerdo` o `resolucion`.
+ * @returns La respuesta con el archivo, sin leerla, para reenviarla al navegador.
+ * @throws {BackendError} Si el archivo no existe (404) u otro error HTTP.
+ */
+export async function getMedidaArchivoInBackend(
+  accessToken: string,
+  id: string,
+  tipo: "acuerdo" | "resolucion",
+): Promise<Response> {
+  return requestMedidas(
+    accessToken,
+    `/${encodeURIComponent(id)}/archivos/${encodeURIComponent(tipo)}`,
+  );
+}
+
+/**
+ * Anula una medida. Una medida anulada no admite más cambios.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador de la medida.
+ * @throws {BackendError} Si la medida ya está anulada (409) u otro error HTTP.
+ */
+export async function anularMedidaInBackend(accessToken: string, id: string): Promise<void> {
+  await requestMedidas(accessToken, `/${encodeURIComponent(id)}/anulacion`, { method: "PATCH" });
+}
+
+/**
+ * Envía una petición al recurso de medidas y convierte los errores HTTP en `BackendError`.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param subruta Ruta a añadir después de /medidas, incluido el query string si aplica.
+ * @param init Método y cuerpo de la petición; sin cuerpo se envía GET.
+ * @returns La respuesta exitosa.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+async function requestMedidas(
+  accessToken: string,
+  subruta: string,
+  init: Pick<RequestInit, "method" | "body"> = {},
+): Promise<Response> {
+  const response = await fetch(`${getApiUrl()}/medidas${subruta}`, {
+    ...init,
+    headers: {
+      Accept: "application/json",
+      ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new BackendError(
+      response.status,
+      await getErrorMessage(response, "No se pudo completar la operación. Intenta más tarde.", {
+        forbidden: "No tienes permiso para consultar medidas.",
+        notFound: "No se encontró la medida solicitada.",
+        conflict: "La medida está anulada o el número de acuerdo ya existe.",
+      }),
+    );
+  }
+
+  return response;
+}
+
+/**
+ * Obtiene los despachos y administradores de despacho del consejo del usuario, para registrar una medida.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @returns Las opciones del consejo del usuario.
+ * @throws {BackendError} Si el backend responde con un error HTTP (401, 403, etc.).
+ */
+export async function listOpcionesMedidasInBackend(accessToken: string): Promise<OpcionesMedidas> {
+  const response = await fetch(`${getApiUrl()}/medidas/opciones`, {
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new BackendError(
+      response.status,
+      await getErrorMessage(
+        response,
+        "No se pudieron cargar las opciones de la medida. Intenta más tarde.",
+        {
+          forbidden: "No tienes permiso para registrar medidas.",
+          notFound: "No se encontraron las opciones para registrar medidas. Verifica que el backend esté actualizado.",
+        },
+      ),
+    );
+  }
+
+  return (await response.json()) as OpcionesMedidas;
+}
+
+/**
+ * Registra una medida con sus archivos, distribuciones y administradores. Se envía como multipart/form-data.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param formulario Campos y archivos de la medida, con los nombres que espera el backend.
+ * @throws {BackendError} Si el backend rechaza los datos (400), la medida ya existe (409) u otro error HTTP.
+ */
+export async function createMedidaInBackend(accessToken: string, formulario: FormData): Promise<void> {
+  const response = await fetch(`${getApiUrl()}/medidas`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: formulario,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new BackendError(
+      response.status,
+      await getErrorMessage(response, "No se pudo registrar la medida. Intenta más tarde.", {
+        forbidden: "No tienes permiso para registrar medidas.",
+      }),
+    );
+  }
+}
+
+/** Obtiene el catálogo de consejos seccionales, incluidos los inactivos. */
+export async function listConsejosSeccionalesInBackend(
+  accessToken: string,
+): Promise<ConsejoSeccional[]> {
+  return requestMaestra<ConsejoSeccional[]>(accessToken, "/consejos-seccionales");
 }
 
 /** Obtiene el catálogo de departamentos activos. */
@@ -503,7 +698,7 @@ async function requestUsuarios(
     ...init,
     headers: {
       Accept: "application/json",
-      ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${accessToken}`,
     },
     cache: "no-store",

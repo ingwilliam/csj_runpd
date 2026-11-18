@@ -56,4 +56,11 @@ public sealed class CreateUsuarioRequest
     /// Es opcional: si se omite o está vacío, el usuario se crea sin roles.
     /// </summary>
     public IReadOnlyCollection<Guid>? Roles { get; init; }
+
+    /// <summary>
+    /// Obtiene o establece el consejo seccional del usuario.
+    /// Es obligatorio solo si el usuario tendrá el rol de Administrador del Consejo Seccional;
+    /// para cualquier otro rol se ignora y se guarda vacío.
+    /// </summary>
+    public Guid? ConsejoSeccionalId { get; init; }
 }

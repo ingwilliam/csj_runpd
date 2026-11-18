@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type {
+  ConsejoSeccional,
   EstadoFiltroUsuarios,
   Rol,
   Usuario,
@@ -45,6 +46,7 @@ type ConfirmacionActivo = {
 type UsersManagerProps = {
   resultado: UsuariosPaginados;
   roles: Rol[];
+  consejos: ConsejoSeccional[];
   usuarioActualId: string;
   busqueda: string;
   estado: EstadoFiltroUsuarios;
@@ -54,6 +56,7 @@ type UsersManagerProps = {
 export function UsersManager({
   resultado,
   roles,
+  consejos,
   usuarioActualId,
   busqueda,
   estado,
@@ -185,6 +188,7 @@ export function UsersManager({
             }
           }}
           roles={roles}
+          consejos={consejos}
           usuarioActualId={usuarioActualId}
           onCompleted={cerrarDialogo}
         />
@@ -199,6 +203,7 @@ export function UsersManager({
             }
           }}
           roles={roles}
+          consejos={consejos}
           usuario={dialogo.usuario}
           usuarioActualId={usuarioActualId}
           onCompleted={cerrarDialogo}

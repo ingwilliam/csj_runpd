@@ -47,4 +47,11 @@ public sealed class UpdateUsuarioRequest
     /// si se envía una lista (incluida una vacía) se reemplaza el conjunto completo.
     /// </summary>
     public IReadOnlyCollection<Guid>? Roles { get; init; }
+
+    /// <summary>
+    /// Obtiene o establece el consejo seccional del usuario tras la actualización.
+    /// Es obligatorio si el usuario tendrá el rol de Administrador del Consejo Seccional;
+    /// para cualquier otro rol se guarda vacío.
+    /// </summary>
+    public Guid? ConsejoSeccionalId { get; init; }
 }

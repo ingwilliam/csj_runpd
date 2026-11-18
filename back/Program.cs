@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using Runpd.Api.Features.Autenticacion;
 using Runpd.Api.Features.Autenticacion.Correo;
 using Runpd.Api.Features.Despachos;
+using Runpd.Api.Features.Medidas;
 using Runpd.Api.Features.Perfil;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.TablasMaestras.Circuitos;
@@ -152,6 +153,17 @@ builder.Services.AddSingleton(new SmtpSettings(
     builder.Configuration["SMTP_PASSWORD"] ?? string.Empty,
     smtpFrom,
     builder.Configuration.GetValue<bool>("SMTP_ENABLE_SSL")));
+
+var medidasArchivosRuta = builder.Configuration["MEDIDAS_ARCHIVOS_RUTA"];
+if (string.IsNullOrWhiteSpace(medidasArchivosRuta))
+{
+    throw new InvalidOperationException(
+        "Configura MEDIDAS_ARCHIVOS_RUTA en el archivo .env local o en el entorno de ejecuci\u00f3n.");
+}
+
+builder.Services.AddSingleton(new MedidasArchivosSettings(medidasArchivosRuta));
+builder.Services.AddScoped<AlmacenArchivosMedida>();
+builder.Services.AddScoped<MedidasService>();
 
 var app = builder.Build();
 

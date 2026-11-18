@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Runpd.Api.Features.Despachos;
+using Runpd.Api.Features.Medidas;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.TablasMaestras.Circuitos;
 using Runpd.Api.Features.TablasMaestras.ConsejosSeccionales;
@@ -96,6 +97,21 @@ public sealed class RunpdDbContext(DbContextOptions<RunpdDbContext> options) : D
     /// Obtiene los despachos administrados por la UDAE.
     /// </summary>
     public DbSet<Despacho> Despachos => Set<Despacho>();
+
+    /// <summary>
+    /// Obtiene las medidas de descongestión materializadas por los consejos seccionales.
+    /// </summary>
+    public DbSet<MedidaDescongestion> MedidasDescongestion => Set<MedidaDescongestion>();
+
+    /// <summary>
+    /// Obtiene las distribuciones de procesos de cada medida.
+    /// </summary>
+    public DbSet<MedidaDistribucion> MedidasDistribuciones => Set<MedidaDistribucion>();
+
+    /// <summary>
+    /// Obtiene los administradores de despacho asignados a cada medida.
+    /// </summary>
+    public DbSet<MedidaAdministrador> MedidasAdministradores => Set<MedidaAdministrador>();
 
     /// <summary>
     /// Aplica las configuraciones explícitas de las entidades.

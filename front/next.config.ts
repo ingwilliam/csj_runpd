@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["*.ngrok-free.app", "192.168.100.86"],
   cacheComponents: true,
   partialPrefetching: true,
+  // Por defecto las Server Actions aceptan 1 MB. El registro de medidas envía dos archivos de hasta 15 MB cada uno.
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "32mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

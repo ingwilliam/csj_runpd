@@ -100,6 +100,7 @@ public sealed class UsuariosService
         var usuarios = await consultaUsuarios
             .Include(usuario => usuario.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuario => usuario.ConsejoSeccional)
             .OrderByDescending(usuario => usuario.FechaCreacionUtc)
             .ThenBy(usuario => usuario.Id)
             .Skip((consulta.Pagina - 1) * consulta.Tamano)
@@ -130,6 +131,7 @@ public sealed class UsuariosService
             .AsNoTracking()
             .Include(usuario => usuario.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuario => usuario.ConsejoSeccional)
             .SingleOrDefaultAsync(usuario => usuario.Id == id, tokenCancelacion);
     }
 
@@ -152,6 +154,21 @@ public sealed class UsuariosService
             return new CrearUsuarioResultado(EstadoCrearUsuario.RolInvalido, null);
         }
 
+        var resolucionConsejo = await ResolverConsejoAsync(
+            rolesSolicitados,
+            solicitud.ConsejoSeccionalId,
+            tokenCancelacion);
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoRequerido)
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.ConsejoRequerido, null);
+        }
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoInvalido)
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.ConsejoInvalido, null);
+        }
+
         var usuario = new Usuario(
             solicitud.PrimerNombre.Trim(),
             NormalizarNombreOpcional(solicitud.SegundoNombre),
@@ -161,6 +178,8 @@ public sealed class UsuariosService
 
         usuario.EstablecerContrasena(
             _hasherContrasena.HashPassword(usuario, solicitud.Contrasena));
+
+        usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
 
         foreach (var rol in rolesSolicitados)
         {
@@ -195,6 +214,7 @@ public sealed class UsuariosService
         var usuario = await _contexto.Usuarios
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuarioActual => usuarioActual.ConsejoSeccional)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -212,9 +232,10 @@ public sealed class UsuariosService
             NormalizarCorreoElectronico(solicitud.CorreoElectronico));
 
         // Los roles solo se reemplazan cuando la solicitud los incluye.
+        List<Rol>? rolesSolicitados = null;
         if (solicitud.Roles is not null)
         {
-            var rolesSolicitados = await ObtenerRolesActivosAsync(
+            rolesSolicitados = await ObtenerRolesActivosAsync(
                 ObtenerIdsRoles(solicitud.Roles),
                 tokenCancelacion);
 
@@ -236,7 +257,31 @@ public sealed class UsuariosService
                         null);
                 }
             }
+        }
 
+        // El consejo se valida contra los roles finales: los nuevos si se envían, o los actuales.
+        var rolesFinales = rolesSolicitados
+            ?? usuario.Roles.Select(asignacion => asignacion.Rol).ToList();
+
+        var resolucionConsejo = await ResolverConsejoAsync(
+            rolesFinales,
+            solicitud.ConsejoSeccionalId,
+            tokenCancelacion);
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoRequerido)
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.ConsejoRequerido, null);
+        }
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoInvalido)
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.ConsejoInvalido, null);
+        }
+
+        usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
+
+        if (rolesSolicitados is not null)
+        {
             ReemplazarRoles(usuario, rolesSolicitados);
         }
 
@@ -266,6 +311,7 @@ public sealed class UsuariosService
         var usuario = await _contexto.Usuarios
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuarioActual => usuarioActual.ConsejoSeccional)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -308,6 +354,7 @@ public sealed class UsuariosService
         var usuario = await _contexto.Usuarios
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuarioActual => usuarioActual.ConsejoSeccional)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -338,6 +385,23 @@ public sealed class UsuariosService
             }
         }
 
+        // Si el usuario conserva el rol de consejo, mantiene su consejo actual; si lo pierde, se limpia.
+        var resolucionConsejo = await ResolverConsejoAsync(
+            rolesSolicitados,
+            usuario.ConsejoSeccionalId,
+            tokenCancelacion);
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoRequerido)
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.ConsejoRequerido, null);
+        }
+
+        if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoInvalido)
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.ConsejoInvalido, null);
+        }
+
+        usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
         ReemplazarRoles(usuario, rolesSolicitados);
         await _contexto.SaveChangesAsync(tokenCancelacion);
 
@@ -413,6 +477,53 @@ public sealed class UsuariosService
         {
             usuario.Roles.Add(new UsuarioRol(usuario, rol));
         }
+    }
+
+    /// <summary>
+    /// Valida el consejo seccional del usuario según sus roles finales.
+    /// Los roles de Administrador del Consejo Seccional y de Administrador del Despacho exigen consejo.
+    /// Sin ninguno de los dos roles el campo se limpia.
+    /// </summary>
+    /// <param name="roles">Roles que tendrá el usuario.</param>
+    /// <param name="idConsejo">Identificador del consejo solicitado; puede ser <see langword="null"/>.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>El estado de la validación y, si aplica, el consejo activo a asignar.</returns>
+    private async Task<ResolucionConsejoUsuario> ResolverConsejoAsync(
+        IEnumerable<Rol> roles,
+        Guid? idConsejo,
+        CancellationToken tokenCancelacion)
+    {
+        // Paso 1: sin ninguno de los roles con consejo, el campo no aplica y se guarda vacío aunque llegue un valor.
+        var nombresRoles = roles.Select(rol => rol.Nombre).ToList();
+        if (!nombresRoles.Any(EsRolConConsejo))
+        {
+            return new ResolucionConsejoUsuario(EstadoConsejoUsuario.Ok, null);
+        }
+
+        // Paso 2: los roles con consejo exigen un consejo.
+        if (idConsejo is null)
+        {
+            return new ResolucionConsejoUsuario(EstadoConsejoUsuario.ConsejoRequerido, null);
+        }
+
+        // Paso 3: el consejo debe existir y estar activo.
+        var consejo = await _contexto.MaestraConsejosSeccionales
+            .SingleOrDefaultAsync(
+                consejoActual => consejoActual.Id == idConsejo.Value && consejoActual.Activo,
+                tokenCancelacion);
+
+        if (consejo is null)
+        {
+            return new ResolucionConsejoUsuario(EstadoConsejoUsuario.ConsejoInvalido, null);
+        }
+
+        return new ResolucionConsejoUsuario(EstadoConsejoUsuario.Ok, consejo);
+    }
+
+    private static bool EsRolConConsejo(string nombreRol)
+    {
+        return string.Equals(nombreRol, RolesConocidos.AdministradorConsejoSeccional, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(nombreRol, RolesConocidos.AdministradorDespacho, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<bool> ExisteOtroAdministradorActivoAsync(

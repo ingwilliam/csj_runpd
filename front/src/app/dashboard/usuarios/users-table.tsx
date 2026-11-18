@@ -98,6 +98,11 @@ function UserIdentity({
           )}
         </p>
         <p className="truncate text-sm text-slate-500">{usuario.correoElectronico}</p>
+        {usuario.consejoSeccionalNombre && (
+          <p className="truncate text-xs text-slate-500">
+            Consejo: {usuario.consejoSeccionalNombre}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 using Runpd.Api.Features.Roles;
+using Runpd.Api.Features.TablasMaestras.ConsejosSeccionales;
 
 namespace Runpd.Api.Features.Usuarios;
 
@@ -92,6 +93,17 @@ public sealed class Usuario
     public bool DebeCambiarContrasena { get; private set; }
 
     /// <summary>
+    /// Obtiene el identificador del consejo seccional al que pertenece el usuario.
+    /// Solo tiene valor cuando el usuario tiene el rol de Administrador del Consejo Seccional.
+    /// </summary>
+    public Guid? ConsejoSeccionalId { get; private set; }
+
+    /// <summary>
+    /// Obtiene el consejo seccional asignado al usuario, si lo tiene.
+    /// </summary>
+    public MaestraConsejoSeccional? ConsejoSeccional { get; private set; }
+
+    /// <summary>
     /// Actualiza los datos editables del usuario. El estado activo solo se cambia con
     /// <see cref="EstablecerActivo"/> y la contraseña solo con <see cref="EstablecerContrasena"/>.
     /// </summary>
@@ -139,5 +151,16 @@ public sealed class Usuario
     public void EstablecerDebeCambiarContrasena(bool debeCambiarContrasena)
     {
         DebeCambiarContrasena = debeCambiarContrasena;
+    }
+
+    /// <summary>
+    /// Asigna el consejo seccional del usuario. Pasar <see langword="null"/> lo quita.
+    /// La validación de si el rol lo requiere se hace en el servicio, no aquí.
+    /// </summary>
+    /// <param name="consejo">Consejo seccional activo a asignar, o <see langword="null"/>.</param>
+    public void EstablecerConsejoSeccional(MaestraConsejoSeccional? consejo)
+    {
+        ConsejoSeccional = consejo;
+        ConsejoSeccionalId = consejo?.Id;
     }
 }

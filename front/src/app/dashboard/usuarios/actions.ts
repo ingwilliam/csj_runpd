@@ -12,7 +12,11 @@ import {
   updateUsuarioRolesInBackend,
 } from "@/lib/backend/client";
 import type { ActualizarUsuarioRequest, CrearUsuarioRequest, Usuario } from "@/lib/backend/types";
-import { ROLE_ADMINISTRADOR_DEL_SISTEMA } from "@/lib/auth/modules";
+import {
+  ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
+  ROLE_ADMINISTRADOR_DEL_DESPACHO,
+  ROLE_ADMINISTRADOR_DEL_SISTEMA,
+} from "@/lib/auth/modules";
 import { getSession } from "@/lib/auth/session-claims";
 import {
   esIdentificadorValido,
@@ -52,10 +56,19 @@ export async function crearUsuarioAction(
     ...leerDatosPersonales(formData),
     contrasena: leerTexto(formData, "contrasena", false),
     roles: leerRoles(formData),
+    consejoSeccionalId: leerTextoOpcional(formData, "consejoSeccionalId"),
   };
   const validationError = getCrearUsuarioValidationError(datos);
   if (validationError) {
     return { ok: false, message: validationError };
+  }
+  const errorConsejo = await getErrorConsejoRequerido(
+    session.token,
+    datos.roles ?? [],
+    datos.consejoSeccionalId ?? null,
+  );
+  if (errorConsejo) {
+    return { ok: false, message: errorConsejo };
   }
 
   // Paso 2: crear el usuario y sus roles en la misma petición.
@@ -89,10 +102,19 @@ export async function actualizarUsuarioAction(
   const datos: ActualizarUsuarioRequest = {
     ...leerDatosPersonales(formData),
     roles: leerRoles(formData),
+    consejoSeccionalId: leerTextoOpcional(formData, "consejoSeccionalId"),
   };
   const validationError = getActualizarUsuarioValidationError(datos);
   if (validationError) {
     return { ok: false, message: validationError };
+  }
+  const errorConsejo = await getErrorConsejoRequerido(
+    session.token,
+    datos.roles ?? [],
+    datos.consejoSeccionalId ?? null,
+  );
+  if (errorConsejo) {
+    return { ok: false, message: errorConsejo };
   }
 
   // Paso 2: impedir que el administrador actual se quite sus propios permisos.
@@ -253,6 +275,41 @@ async function getErrorRolAdministradorPropio(
     }
     console.error("Error al verificar el rol de administrador:", error);
     return "No se pudo verificar tu rol de administrador. Intenta más tarde.";
+  }
+}
+
+/**
+ * Comprueba que el usuario tenga consejo seccional si se le asigna el rol de Administrador del Consejo Seccional
+ * o el de Administrador del Despacho.
+ * @param accessToken Token de la sesión.
+ * @param rolesSeleccionados Identificadores de roles enviados.
+ * @param consejoSeccionalId Consejo enviado, o null si no hay.
+ * @returns Mensaje de error, o null si la combinación es válida.
+ */
+async function getErrorConsejoRequerido(
+  accessToken: string,
+  rolesSeleccionados: string[],
+  consejoSeccionalId: string | null,
+): Promise<string | null> {
+  try {
+    const roles = await listRolesInBackend(accessToken);
+    const rolesConConsejo = roles.filter(
+      (rol) =>
+        rol.nombre === ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL
+        || rol.nombre === ROLE_ADMINISTRADOR_DEL_DESPACHO,
+    );
+    const requiereConsejo = rolesConConsejo.some((rol) => rolesSeleccionados.includes(rol.id));
+
+    if (requiereConsejo && !consejoSeccionalId) {
+      return "Los administradores del Consejo Seccional y del Despacho deben tener un consejo seccional asignado.";
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof BackendError && error.status === 401) {
+      redirect("/login");
+    }
+    console.error("Error al verificar el rol de consejo seccional:", error);
+    return "No se pudo verificar el rol de consejo seccional. Intenta más tarde.";
   }
 }
 

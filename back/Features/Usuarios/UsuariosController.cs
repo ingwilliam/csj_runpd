@@ -97,6 +97,10 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "Ya existe un usuario con ese correo electrónico." }),
             EstadoCrearUsuario.RolInvalido => BadRequest(
                 new { mensaje = "Uno o más roles no existen o están inactivos." }),
+            EstadoCrearUsuario.ConsejoRequerido => BadRequest(
+                new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
+            EstadoCrearUsuario.ConsejoInvalido => BadRequest(
+                new { mensaje = "El consejo seccional no existe o está inactivo." }),
             _ => throw new InvalidOperationException(
                 $"Estado de creación de usuario no controlado: {resultado.Estado}.")
         };
@@ -133,6 +137,10 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "Uno o más roles no existen o están inactivos." }),
             EstadoActualizarUsuario.SinAdministrador => Conflict(
                 new { mensaje = "La operación dejaría el sistema sin administradores activos." }),
+            EstadoActualizarUsuario.ConsejoRequerido => BadRequest(
+                new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
+            EstadoActualizarUsuario.ConsejoInvalido => BadRequest(
+                new { mensaje = "El consejo seccional no existe o está inactivo." }),
             _ => throw new InvalidOperationException(
                 $"Estado de actualización de usuario no controlado: {resultado.Estado}.")
         };
@@ -203,6 +211,10 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "Uno o más roles no existen o están inactivos." }),
             EstadoCambiarRoles.SinAdministrador => Conflict(
                 new { mensaje = "La operación dejaría el sistema sin administradores activos." }),
+            EstadoCambiarRoles.ConsejoRequerido => BadRequest(
+                new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
+            EstadoCambiarRoles.ConsejoInvalido => BadRequest(
+                new { mensaje = "El consejo seccional no existe o está inactivo." }),
             _ => throw new InvalidOperationException(
                 $"Estado de cambio de roles no controlado: {resultado.Estado}.")
         };
@@ -226,6 +238,8 @@ public sealed class UsuariosController : ControllerBase
             usuario.CorreoElectronico,
             usuario.Activo,
             usuario.FechaCreacionUtc,
-            roles);
+            roles,
+            usuario.ConsejoSeccionalId,
+            usuario.ConsejoSeccional?.Nombre);
     }
 }

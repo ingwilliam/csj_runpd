@@ -8,6 +8,9 @@ artifacts/
 .env.*
 !.env.example
 
+# Archivos subidos de las medidas (MEDIDAS_ARCHIVOS_RUTA por defecto)
+Archivos/
+
 # Certificados y secretos de usuario
 *.pfx
 *.pem

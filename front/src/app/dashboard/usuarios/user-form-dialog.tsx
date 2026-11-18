@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { LoaderCircle, Pencil, Save, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -17,8 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Rol, Usuario } from "@/lib/backend/types";
-import { ROLE_ADMINISTRADOR_DEL_SISTEMA } from "@/lib/auth/modules";
+import type { ConsejoSeccional, Rol, Usuario } from "@/lib/backend/types";
+import {
+  ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
+  ROLE_ADMINISTRADOR_DEL_DESPACHO,
+  ROLE_ADMINISTRADOR_DEL_SISTEMA,
+} from "@/lib/auth/modules";
 import { buildNombreCompleto } from "@/lib/usuarios/usuario-formato";
 import {
   actualizarUsuarioAction,
@@ -32,6 +36,7 @@ type UserFormDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roles: Rol[];
+  consejos: ConsejoSeccional[];
   usuario?: Usuario;
   usuarioActualId: string;
   onCompleted: () => void;
@@ -42,6 +47,7 @@ export function UserFormDialog({
   open,
   onOpenChange,
   roles,
+  consejos,
   usuario,
   usuarioActualId,
   onCompleted,
@@ -75,6 +81,21 @@ export function UserFormDialog({
   const conservaRolAdministrador = rolAdministrador
     ? rolesAsignados.has(rolAdministrador.id)
     : false;
+  const rolConsejo = roles.find(
+    (rol) => rol.nombre === ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
+  );
+  const rolDespacho = roles.find(
+    (rol) => rol.nombre === ROLE_ADMINISTRADOR_DEL_DESPACHO,
+  );
+
+  // Siguen a los checkboxes de los roles con consejo. El consejo es obligatorio solo con el rol de consejo seccional.
+  const [tieneRolConsejo, setTieneRolConsejo] = useState(
+    rolConsejo ? rolesAsignados.has(rolConsejo.id) : false,
+  );
+  const [tieneRolDespacho, setTieneRolDespacho] = useState(
+    rolDespacho ? rolesAsignados.has(rolDespacho.id) : false,
+  );
+  const muestraConsejo = tieneRolConsejo || tieneRolDespacho;
 
   return (
     <Dialog
@@ -214,6 +235,13 @@ export function UserFormDialog({
                           value={rol.id}
                           defaultChecked={rolesAsignados.has(rol.id)}
                           disabled={isPending}
+                          onCheckedChange={
+                            rol.id === rolConsejo?.id
+                              ? (checked) => setTieneRolConsejo(checked === true)
+                              : rol.id === rolDespacho?.id
+                                ? (checked) => setTieneRolDespacho(checked === true)
+                                : undefined
+                          }
                           className="mt-0.5"
                         />
                       )}
@@ -239,6 +267,35 @@ export function UserFormDialog({
               </p>
             )}
           </fieldset>
+
+          {muestraConsejo && (
+            <Field
+              label="Consejo seccional"
+              htmlFor="usuario-consejoSeccionalId"
+              required
+              hint="Obligatorio para los administradores del Consejo Seccional y del Despacho."
+            >
+              <select
+                id="usuario-consejoSeccionalId"
+                name="consejoSeccionalId"
+                defaultValue={usuario?.consejoSeccionalId ?? ""}
+                required
+                disabled={isPending}
+                className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+              >
+                <option value="" disabled>
+                  {consejos.length === 0
+                    ? "No hay consejos seccionales activos"
+                    : "Seleccione un consejo..."}
+                </option>
+                {consejos.map((consejo) => (
+                  <option key={consejo.id} value={consejo.id}>
+                    {consejo.nombre}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
           {estado.message && !estado.ok && (
             <p

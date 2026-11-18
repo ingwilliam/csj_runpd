@@ -28,7 +28,10 @@ export function getCrearUsuarioValidationError(datos: CrearUsuarioRequest): stri
     return `La contraseña no puede superar ${MAX_PASSWORD_LENGTH} caracteres.`;
   }
 
-  return getUsuarioRolesValidationError(datos.roles ?? []);
+  return (
+    getUsuarioRolesValidationError(datos.roles ?? []) ??
+    getConsejoSeccionalValidationError(datos.consejoSeccionalId)
+  );
 }
 
 /**
@@ -40,7 +43,11 @@ export function getActualizarUsuarioValidationError(
   datos: ActualizarUsuarioRequest,
 ): string | null {
   const datosError = getUsuarioDatosValidationError(datos);
-  return datosError ?? getUsuarioRolesValidationError(datos.roles ?? []);
+  return (
+    datosError ??
+    getUsuarioRolesValidationError(datos.roles ?? []) ??
+    getConsejoSeccionalValidationError(datos.consejoSeccionalId)
+  );
 }
 
 /**
@@ -94,6 +101,21 @@ export function getUsuarioRolesValidationError(roles: string[]): string | null {
     if (!GUID_PATTERN.test(rol)) {
       return "Uno de los roles seleccionados no es válido.";
     }
+  }
+  return null;
+}
+
+/**
+ * Valida el identificador del consejo seccional. La obligatoriedad según el rol la revisa la acción,
+ * porque depende del catálogo de roles.
+ * @param consejoSeccionalId Identificador enviado, o null/vacío si no hay consejo.
+ * @returns Mensaje de error en español, o null si es válido.
+ */
+export function getConsejoSeccionalValidationError(
+  consejoSeccionalId: string | null | undefined,
+): string | null {
+  if (consejoSeccionalId && !GUID_PATTERN.test(consejoSeccionalId)) {
+    return "El consejo seccional seleccionado no es válido.";
   }
   return null;
 }
