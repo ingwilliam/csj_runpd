@@ -431,7 +431,7 @@ export async function getMedidaInBackend(accessToken: string, id: string): Promi
  * @param accessToken Token de la sesión, enviado como Bearer.
  * @param id Identificador de la medida.
  * @param formulario Formulario multipart con los datos y los archivos que se quieran reemplazar.
- * @throws {BackendError} Si la medida está anulada (409), los datos no son válidos (400) u otro error HTTP.
+ * @throws {BackendError} Si la medida está inactiva (409), los datos no son válidos (400) u otro error HTTP.
  */
 export async function updateMedidaInBackend(
   accessToken: string,
@@ -464,13 +464,46 @@ export async function getMedidaArchivoInBackend(
 }
 
 /**
- * Anula una medida. Una medida anulada no admite más cambios.
+ * Activa o inactiva una medida sin borrar su registro.
  * @param accessToken Token de la sesión, enviado como Bearer.
  * @param id Identificador de la medida.
- * @throws {BackendError} Si la medida ya está anulada (409) u otro error HTTP.
+ * @param activo Nuevo estado activo: `true` para activar, `false` para inactivar.
+ * @returns La medida actualizada.
+ * @throws {BackendError} Si la medida no existe o el usuario no tiene permiso.
  */
-export async function anularMedidaInBackend(accessToken: string, id: string): Promise<void> {
-  await requestMedidas(accessToken, `/${encodeURIComponent(id)}/anulacion`, { method: "PATCH" });
+export async function changeMedidaActivoInBackend(
+  accessToken: string,
+  id: string,
+  activo: boolean,
+): Promise<MedidaDetalle> {
+  const response = await requestMedidas(
+    accessToken,
+    `/${encodeURIComponent(id)}/activo/${activo}`,
+    { method: "PATCH" },
+  );
+  return (await response.json()) as MedidaDetalle;
+}
+
+/**
+ * Notifica una medida de descongestión enviando correos a cada despacho involucrado.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador de la medida.
+ * @param reenvio Indica si es un reenvío de la notificación.
+ * @throws {BackendError} Si la medida no está en estado "Creada" o el usuario no tiene permiso.
+ */
+export async function notificarMedidaInBackend(
+  accessToken: string,
+  id: string,
+  reenvio: boolean,
+): Promise<void> {
+  await requestMedidas(
+    accessToken,
+    `/${encodeURIComponent(id)}/notificar`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reenvio }),
+    },
+  );
 }
 
 /**
@@ -502,7 +535,7 @@ async function requestMedidas(
       await getErrorMessage(response, "No se pudo completar la operación. Intenta más tarde.", {
         forbidden: "No tienes permiso para consultar medidas.",
         notFound: "No se encontró la medida solicitada.",
-        conflict: "La medida está anulada o el número de acuerdo ya existe.",
+        conflict: "La medida está inactiva o el número de acuerdo ya existe.",
       }),
     );
   }

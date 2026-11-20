@@ -193,6 +193,10 @@ namespace Runpd.Api.Migrations
                         .HasColumnType("uniqueidentifier")
                         .HasColumnName("Id");
 
+                    b.Property<bool>("Activo")
+                        .HasColumnType("bit")
+                        .HasColumnName("Activo");
+
                     b.Property<int>("AcuerdoAnio")
                         .HasColumnType("int")
                         .HasColumnName("AcuerdoAnio");
@@ -263,11 +267,11 @@ namespace Runpd.Api.Migrations
                     b.HasIndex("AcuerdoNumero", "AcuerdoAnio", "ConsejoSeccionalId")
                         .IsUnique()
                         .HasDatabaseName("UX_MedidasDescongestion_Acuerdo")
-                        .HasFilter("[Estado] <> 'Anulada'");
+                        .HasFilter("[Activo] = 1");
 
                     b.ToTable("MedidasDescongestion", null, t =>
                         {
-                            t.HasCheckConstraint("CK_MedidasDescongestion_Estado", "[Estado] IN ('Creada', 'Notificada', 'Anulada')");
+                            t.HasCheckConstraint("CK_MedidasDescongestion_Estado", "[Estado] IN ('Creada', 'Notificada', 'Inactiva')");
 
                             t.HasCheckConstraint("CK_MedidasDescongestion_Vigencia", "[FechaFin] > [FechaInicio]");
                         });

@@ -15,8 +15,9 @@ namespace Runpd.Api.Features.Medidas.Contracts;
 /// <param name="ResolucionAnio">Año de la resolución, si se registró.</param>
 /// <param name="ResolucionArchivo">Nombre del archivo de la resolución, si se registró.</param>
 /// <param name="FechaRegistroUtc">Fecha de registro en UTC.</param>
-/// <param name="CreadoPorUsuarioId">Usuario que registró la medida.</param>
-/// <param name="Estado">Estado de la medida.</param>
+    /// <param name="CreadoPorUsuarioId">Usuario que registró la medida.</param>
+    /// <param name="Estado">Estado de la medida.</param>
+    /// <param name="Activo">Indica si la medida está activa.</param>
 public sealed record MedidaResponse(
     Guid Id,
     Guid ConsejoSeccionalId,
@@ -31,4 +32,5 @@ public sealed record MedidaResponse(
     string? ResolucionArchivo,
     DateTime FechaRegistroUtc,
     Guid CreadoPorUsuarioId,
-    string Estado);
+    string Estado,
+    bool Activo);

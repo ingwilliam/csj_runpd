@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Runpd.Api.Features.Autenticacion.Correo;
 using Runpd.Api.Features.Medidas.Contracts;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Infrastructure.Persistence;
@@ -15,20 +16,23 @@ public sealed class MedidasService
     private const string IndiceAcuerdo = "UX_MedidasDescongestion_Acuerdo";
     private const string EstadoCreada = "Creada";
     private const string EstadoNotificada = "Notificada";
-    private const string EstadoAnulada = "Anulada";
+    private const string EstadoInactiva = "Inactiva";
 
     private readonly RunpdDbContext _contexto;
     private readonly AlmacenArchivosMedida _almacenArchivos;
+    private readonly IServicioCorreo _servicioCorreo;
 
     /// <summary>
     /// Inicializa el servicio de medidas.
     /// </summary>
     /// <param name="contexto">Contexto de acceso a la base de datos.</param>
     /// <param name="almacenArchivos">Almacén que valida y guarda los archivos de las medidas.</param>
-    public MedidasService(RunpdDbContext contexto, AlmacenArchivosMedida almacenArchivos)
+    /// <param name="servicioCorreo">Servicio para enviar correos de notificación.</param>
+    public MedidasService(RunpdDbContext contexto, AlmacenArchivosMedida almacenArchivos, IServicioCorreo servicioCorreo)
     {
         _contexto = contexto;
         _almacenArchivos = almacenArchivos;
+        _servicioCorreo = servicioCorreo;
     }
 
     /// <summary>
@@ -112,8 +116,8 @@ public sealed class MedidasService
         var totalNotificadas = await medidas.CountAsync(
             medida => medida.Estado == EstadoNotificada,
             tokenCancelacion);
-        var totalAnuladas = await medidas.CountAsync(
-            medida => medida.Estado == EstadoAnulada,
+        var totalInactivas = await medidas.CountAsync(
+            medida => !medida.Activo,
             tokenCancelacion);
 
         // Paso 3: aplicar el filtro de estado seleccionado.
@@ -121,7 +125,7 @@ public sealed class MedidasService
         {
             EstadoMedidaFiltro.Creadas => medidas.Where(medida => medida.Estado == EstadoCreada),
             EstadoMedidaFiltro.Notificadas => medidas.Where(medida => medida.Estado == EstadoNotificada),
-            EstadoMedidaFiltro.Anuladas => medidas.Where(medida => medida.Estado == EstadoAnulada),
+            EstadoMedidaFiltro.Inactivas => medidas.Where(medida => !medida.Activo),
             _ => medidas
         };
 
@@ -158,8 +162,13 @@ public sealed class MedidasService
                 fila.Medida.ResolucionAnio,
                 _contexto.MedidasDistribuciones.Count(distribucion => distribucion.MedidaId == fila.Medida.Id),
                 fila.Medida.FechaRegistroUtc,
-                fila.Medida.Estado))
+                fila.Medida.Estado,
+                fila.Medida.Activo))
             .ToListAsync(tokenCancelacion);
+
+        var totalActivas = await medidas.CountAsync(
+            medida => medida.Activo,
+            tokenCancelacion);
 
         return new MedidasPaginadasResponse(
             items,
@@ -170,7 +179,8 @@ public sealed class MedidasService
             totalMedidas,
             totalCreadas,
             totalNotificadas,
-            totalAnuladas);
+            totalActivas,
+            totalInactivas);
 
     }
 
@@ -282,6 +292,7 @@ public sealed class MedidasService
             medida.ResolucionArchivo,
             medida.FechaRegistroUtc,
             medida.Estado,
+            medida.Activo,
             distribuciones,
             administradores);
     }
@@ -309,7 +320,7 @@ public sealed class MedidasService
         }
 
         var entidad = medida.Medida!;
-        if (entidad.Estado == EstadoAnulada)
+        if (!entidad.Activo)
         {
             return new ResultadoMedida(EstadoOperacionMedida.MedidaAnulada, null);
         }
@@ -512,14 +523,14 @@ public sealed class MedidasService
     }
 
     /// <summary>
-    /// Anula una medida del consejo del usuario. Una medida anulada no se puede volver a editar ni anular,
-    /// y su número de acuerdo queda libre para un nuevo registro.
+    /// Activa o inactiva una medida del consejo del usuario sin eliminar su registro.
     /// </summary>
     /// <param name="usuarioId">Usuario autenticado.</param>
     /// <param name="id">Identificador de la medida.</param>
+    /// <param name="activo">Nuevo estado activo: <see langword="true"/> para activar, <see langword="false"/> para inactivar.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
-    /// <returns>El resultado con la medida anulada o el motivo del rechazo.</returns>
-    public async Task<ResultadoMedida> AnularAsync(Guid usuarioId, Guid id, CancellationToken tokenCancelacion)
+    /// <returns>El resultado con la medida actualizada o el motivo del rechazo.</returns>
+    public async Task<ResultadoMedida> CambiarActivoAsync(Guid usuarioId, Guid id, bool activo, CancellationToken tokenCancelacion)
     {
         // Paso 1: localizar la medida dentro del consejo del usuario.
         var medida = await BuscarMedidaDelConsejoAsync(usuarioId, id, tokenCancelacion);
@@ -529,13 +540,146 @@ public sealed class MedidasService
         }
 
         var entidad = medida.Medida!;
-        if (entidad.Estado == EstadoAnulada)
+        entidad.CambiarActivo(activo);
+        await _contexto.SaveChangesAsync(tokenCancelacion);
+
+        return new ResultadoMedida(EstadoOperacionMedida.Ok, entidad);
+    }
+
+    /// <summary>
+    /// Notifica una medida de descongestión enviando un correo a cada despacho involucrado
+    /// con su participación en el plan de distribución. Cambia el estado de la medida a "Notificada".
+    /// </summary>
+    /// <param name="usuarioId">Usuario autenticado.</param>
+    /// <param name="id">Identificador de la medida.</param>
+    /// <param name="reenvio">Indica si es un reenvío de la notificación.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>El resultado con la medida notificada o el motivo del rechazo.</returns>
+    public async Task<ResultadoMedida> NotificarAsync(
+        Guid usuarioId,
+        Guid id,
+        bool reenvio,
+        CancellationToken tokenCancelacion)
+    {
+        // Paso 1: localizar la medida dentro del consejo del usuario.
+        var medida = await BuscarMedidaDelConsejoAsync(usuarioId, id, tokenCancelacion);
+        if (medida.Estado is not null)
         {
-            return new ResultadoMedida(EstadoOperacionMedida.MedidaAnulada, null);
+            return medida.Estado;
         }
 
-        // Paso 2: marcar la medida como anulada y guardar.
-        entidad.Anular();
+        var entidad = medida.Medida!;
+        if (entidad.Estado != EstadoCreada)
+        {
+            return new ResultadoMedida(EstadoOperacionMedida.MedidaNotificada, null);
+        }
+
+        // Paso 2: cargar distribuciones, administradores, despachos y usuarios de la medida.
+        var distribuciones = await _contexto.MedidasDistribuciones
+            .AsNoTracking()
+            .Where(distribucion => distribucion.MedidaId == id)
+            .ToListAsync(tokenCancelacion);
+
+        var administradores = await _contexto.MedidasAdministradores
+            .AsNoTracking()
+            .Where(administrador => administrador.MedidaId == id)
+            .ToListAsync(tokenCancelacion);
+
+        var idsDespachos = distribuciones
+            .SelectMany(d => new[] { d.DespachoOrigenId, d.DespachoDestinoId })
+            .Concat(administradores.Select(a => a.DespachoId))
+            .Distinct()
+            .ToList();
+
+        var despachos = await _contexto.Despachos
+            .AsNoTracking()
+            .Where(d => idsDespachos.Contains(d.Id))
+            .ToDictionaryAsync(d => d.Id, tokenCancelacion);
+
+        var idsUsuarios = administradores.Select(a => a.UsuarioId).Distinct().ToList();
+        var usuarios = await _contexto.Usuarios
+            .AsNoTracking()
+            .Where(u => idsUsuarios.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, tokenCancelacion);
+
+        // Paso 3: obtener el nombre del consejo seccional.
+        var consejoNombre = await _contexto.MaestraConsejosSeccionales
+            .AsNoTracking()
+            .Where(c => c.Id == entidad.ConsejoSeccionalId)
+            .Select(c => c.Nombre)
+            .SingleAsync(tokenCancelacion);
+
+        // Paso 4: agrupar por despacho para armar la participación de cada uno.
+        var despachosInvolucrados = idsDespachos
+            .Select(despachoId =>
+            {
+                var despacho = despachos[despachoId];
+                var envia = distribuciones
+                    .Where(d => d.DespachoOrigenId == despachoId)
+                    .Select(d => new TrasladoDespacho(
+                        despachos[d.DespachoDestinoId].Nombre,
+                        d.ProcesosAutorizados))
+                    .ToList();
+                var recibe = distribuciones
+                    .Where(d => d.DespachoDestinoId == despachoId)
+                    .Select(d => new TrasladoDespacho(
+                        despachos[d.DespachoOrigenId].Nombre,
+                        d.ProcesosAutorizados))
+                    .ToList();
+
+                // Buscar el administrador de este despacho.
+                var admin = administradores.FirstOrDefault(a => a.DespachoId == despachoId);
+                var usuario = admin is not null && usuarios.TryGetValue(admin.UsuarioId, out var u)
+                    ? u
+                    : null;
+
+                return new
+                {
+                    Despacho = despacho,
+                    Envia = envia,
+                    Recibe = recibe,
+                    Correo = usuario?.CorreoElectronico,
+                };
+            })
+            .Where(x => !string.IsNullOrWhiteSpace(x.Correo))
+            .ToList();
+
+        // Paso 5: enviar un correo por despacho, con los datos comunes de la medida y su propia participación.
+        // Si un envío falla, la excepción se propaga y la medida no cambia de estado, así que puede reintentarse.
+        var fechaEnvio = DateTime.UtcNow;
+        foreach (var despachoInfo in despachosInvolucrados)
+        {
+            var datosDespacho = new DatoNotificacionMedida(
+                ConsejoSeccional: consejoNombre,
+                AcuerdoNumero: entidad.AcuerdoNumero,
+                AcuerdoAnio: entidad.AcuerdoAnio,
+                AcuerdoArchivo: entidad.AcuerdoArchivo,
+                ResolucionNumero: entidad.ResolucionNumero,
+                ResolucionAnio: entidad.ResolucionAnio,
+                ResolucionArchivo: entidad.ResolucionArchivo,
+                FechaInicio: entidad.FechaInicio,
+                FechaFin: entidad.FechaFin,
+                Descripcion: entidad.Descripcion,
+                FechaEnvio: fechaEnvio,
+                Reenvio: reenvio,
+                ProcesosEnvía: despachoInfo.Envia,
+                ProcesosRecibe: despachoInfo.Recibe);
+
+            // Igual que la plantilla de referencia: es de descongestión si lo es el despacho o si solo recibe procesos.
+            var esDespachoDescongestion = despachoInfo.Despacho.EsDescongestion
+                || (despachoInfo.Recibe.Count > 0 && despachoInfo.Envia.Count == 0);
+
+            await _servicioCorreo.EnviarNotificacionMedidaAsync(
+                despachoInfo.Correo!,
+                despachoInfo.Despacho.Nombre,
+                despachoInfo.Despacho.Codigo,
+                esDespachoDescongestion,
+                datosDespacho,
+                tokenCancelacion);
+        }
+
+        // Paso 6: marcar la medida como notificada y guardar.
+        entidad.Notificar();
         await _contexto.SaveChangesAsync(tokenCancelacion);
 
         return new ResultadoMedida(EstadoOperacionMedida.Ok, entidad);

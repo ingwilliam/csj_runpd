@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  anularMedidaInBackend,
+  changeMedidaActivoInBackend,
+  notificarMedidaInBackend,
   BackendError,
   createMedidaInBackend,
   getMedidaInBackend,
@@ -238,24 +239,58 @@ export async function actualizarMedidaAction(
 }
 
 /**
- * Anula una medida. Una vez anulada no admite más cambios.
+ * Activa o inactiva una medida.
  * @param id Identificador de la medida.
+ * @param activo Nuevo estado activo: `true` para activar, `false` para inactivar.
  * @returns Resultado para la interfaz.
  */
-export async function anularMedidaAction(id: string): Promise<MedidaActionState> {
+export async function cambiarActivoMedidaAction(
+  id: string,
+  activo: boolean,
+): Promise<MedidaActionState> {
   const session = await getSesionConsejo();
   if (!esIdentificadorValido(id)) {
     return { ok: false, message: "La medida solicitada no es válida." };
   }
 
   try {
-    await anularMedidaInBackend(session.token, id);
+    await changeMedidaActivoInBackend(session.token, id, activo);
   } catch (error) {
     return manejarErrorAccion(error);
   }
 
   revalidatePath(MEDIDAS_PATH);
-  return { ok: true, message: "La medida se anuló correctamente." };
+  return {
+    ok: true,
+    message: activo
+      ? "La medida se activó correctamente."
+      : "La medida se inactivó correctamente.",
+  };
+}
+
+/**
+ * Notifica una medida de descongestión enviando correos a cada despacho involucrado.
+ * @param id Identificador de la medida.
+ * @param reenvio Indica si es un reenvío de la notificación.
+ * @returns Resultado para la interfaz.
+ */
+export async function notificarMedidaAction(
+  id: string,
+  reenvio: boolean,
+): Promise<MedidaActionState> {
+  const session = await getSesionConsejo();
+  if (!esIdentificadorValido(id)) {
+    return { ok: false, message: "La medida solicitada no es válida." };
+  }
+
+  try {
+    await notificarMedidaInBackend(session.token, id, reenvio);
+  } catch (error) {
+    return manejarErrorAccion(error);
+  }
+
+  revalidatePath(MEDIDAS_PATH);
+  return { ok: true, message: "La medida se notificó correctamente." };
 }
 
 /**

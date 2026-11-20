@@ -14,7 +14,7 @@ type MedidasToolbarProps = {
   totalMedidas: number;
   totalCreadas: number;
   totalNotificadas: number;
-  totalAnuladas: number;
+  totalInactivas: number;
   puedeGestionar: boolean;
   onNuevaMedida: () => void;
 };
@@ -29,7 +29,7 @@ export function MedidasToolbar({
   totalMedidas,
   totalCreadas,
   totalNotificadas,
-  totalAnuladas,
+  totalInactivas,
   puedeGestionar,
   onNuevaMedida,
 }: MedidasToolbarProps) {
@@ -93,8 +93,8 @@ export function MedidasToolbar({
           <p className="text-sm text-slate-500">
             {totalMedidas} medida{totalMedidas === 1 ? "" : "s"} · {totalCreadas} Creada
             {totalCreadas === 1 ? "" : "s"} · {totalNotificadas} Notificada
-            {totalNotificadas === 1 ? "" : "s"} · {totalAnuladas} Anulada
-            {totalAnuladas === 1 ? "" : "s"}
+            {totalNotificadas === 1 ? "" : "s"} · {totalInactivas} Inactiva
+            {totalInactivas === 1 ? "" : "s"}
           </p>
         </div>
 
@@ -158,10 +158,10 @@ export function MedidasToolbar({
           onClick={() => cambiarEstado("notificadas")}
         />
         <FilterButton
-          activo={estado === "anuladas"}
-          etiqueta="Anuladas"
-          cantidad={totalAnuladas}
-          onClick={() => cambiarEstado("anuladas")}
+          activo={estado === "inactivas"}
+          etiqueta="Inactivas"
+          cantidad={totalInactivas}
+          onClick={() => cambiarEstado("inactivas")}
         />
       </div>
     </div>

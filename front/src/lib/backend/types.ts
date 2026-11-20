@@ -135,7 +135,7 @@ export type OpcionesMedidas = {
 };
 
 /** Estado de una medida de descongestión. */
-export type EstadoMedida = "Creada" | "Notificada" | "Anulada";
+export type EstadoMedida = "Creada" | "Notificada" | "Inactiva";
 
 /** Medida del listado GET /api/medidas. */
 export type MedidaResumen = {
@@ -152,10 +152,12 @@ export type MedidaResumen = {
   /** Fecha de registro en formato ISO 8601 (UTC). */
   fechaRegistroUtc: string;
   estado: EstadoMedida;
+  /** Indica si la medida está activa. */
+  activo: boolean;
 };
 
 /** Filtros disponibles para el listado de medidas según su estado. */
-export type EstadoFiltroMedidas = "todos" | "creadas" | "notificadas" | "anuladas";
+export type EstadoFiltroMedidas = "todos" | "creadas" | "notificadas" | "inactivas";
 
 /** Parámetros de consulta de GET /api/medidas. */
 export type ListarMedidasParams = {
@@ -179,8 +181,10 @@ export type MedidasPaginadas = {
   totalCreadas: number;
   /** Total de medidas notificadas, sin búsqueda. */
   totalNotificadas: number;
-  /** Total de medidas anuladas, sin búsqueda. */
-  totalAnuladas: number;
+  /** Total de medidas activas, sin búsqueda. */
+  totalActivas: number;
+  /** Total de medidas inactivas, sin búsqueda. */
+  totalInactivas: number;
 };
 
 /** Traslado de procesos dentro del detalle de una medida. */
@@ -223,6 +227,8 @@ export type MedidaDetalle = {
   resolucionArchivo: string | null;
   fechaRegistroUtc: string;
   estado: EstadoMedida;
+  /** Indica si la medida está activa. */
+  activo: boolean;
   distribuciones: DistribucionMedida[];
   administradores: AdministradorMedida[];
 };

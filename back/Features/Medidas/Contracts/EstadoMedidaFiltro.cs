@@ -14,6 +14,6 @@ public enum EstadoMedidaFiltro
     /// <summary>Incluye solo las medidas notificadas.</summary>
     Notificadas,
 
-    /// <summary>Incluye solo las medidas anuladas.</summary>
-    Anuladas
+    /// <summary>Incluye solo las medidas inactivas.</summary>
+    Inactivas
 }

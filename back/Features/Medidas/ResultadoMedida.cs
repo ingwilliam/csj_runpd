@@ -41,7 +41,10 @@ public enum EstadoOperacionMedida
     NoEncontrada,
 
     /// <summary>La medida está anulada y no admite cambios.</summary>
-    MedidaAnulada
+    MedidaAnulada,
+
+    /// <summary>La medida ya fue notificada y no se puede notificar nuevamente.</summary>
+    MedidaNotificada
 }
 
 /// <summary>

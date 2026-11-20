@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Download, LoaderCircle, Pencil, Scale } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Download, LoaderCircle, Mail, Pencil, Scale } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -15,12 +15,14 @@ import type { MedidaDetalle } from "@/lib/backend/types";
 import { buildNombreCompleto } from "@/lib/usuarios/usuario-formato";
 import { obtenerMedidaAction, type MedidaDetalleActionResult } from "./actions";
 import { FormSection } from "./medida-form-ui";
+import { MedidaEstadoBadge, MedidaStatusBadge } from "./medida-badges";
 
 type MedidaDetailDialogProps = {
   medidaId: string;
   /** Indica si el usuario puede editar la medida (Administrador del Consejo Seccional). */
   puedeEditar: boolean;
   onEditar: (medida: MedidaDetalle) => void;
+  onNotificar: (medida: MedidaDetalle) => void;
   onCerrar: () => void;
 };
 
@@ -28,7 +30,13 @@ type MedidaDetailDialogProps = {
  * Muestra el detalle de una medida: acuerdo, resolución, traslados de procesos y administradores.
  * Los archivos aparecen solo por nombre, porque aún no hay descarga.
  */
-export function MedidaDetailDialog({ medidaId, puedeEditar, onEditar, onCerrar }: MedidaDetailDialogProps) {
+export function MedidaDetailDialog({
+  medidaId,
+  puedeEditar,
+  onEditar,
+  onNotificar,
+  onCerrar,
+}: MedidaDetailDialogProps) {
   const [resultado, setResultado] = useState<MedidaDetalleActionResult | null>(null);
 
   useEffect(() => {
@@ -73,15 +81,25 @@ export function MedidaDetailDialog({ medidaId, puedeEditar, onEditar, onCerrar }
           <Button type="button" variant="outline" onClick={onCerrar} className="h-11">
             Cerrar
           </Button>
-          {puedeEditar && resultado?.ok && resultado.medida.estado !== "Anulada" && (
-            <Button
-              type="button"
-              onClick={() => onEditar(resultado.medida)}
-              className="h-11 bg-corporativo-azul px-6 text-white hover:bg-corporativo-azul/90"
-            >
-              <Pencil />
-              Editar medida
-            </Button>
+          {puedeEditar && resultado?.ok && resultado.medida.activo && resultado.medida.estado === "Creada" && (
+            <>
+              <Button
+                type="button"
+                onClick={() => onNotificar(resultado.medida)}
+                className="h-11 bg-corporativo-azul px-6 text-white hover:bg-corporativo-azul/90"
+              >
+                <Mail />
+                Notificar medida
+              </Button>
+              <Button
+                type="button"
+                onClick={() => onEditar(resultado.medida)}
+                className="h-11 ml-2 bg-corporativo-azul px-6 text-white hover:bg-corporativo-azul/90"
+              >
+                <Pencil />
+                Editar medida
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>
@@ -96,7 +114,15 @@ function DetalleMedida({ medida }: { medida: MedidaDetalle }) {
       <FormSection titulo="Acuerdo">
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <Dato etiqueta="Número y año" valor={`${medida.acuerdoNumero} de ${medida.acuerdoAnio}`} />
-          <Dato etiqueta="Estado" valor={medida.estado} />
+          <Dato
+            etiqueta="Estado"
+            valor={
+              <div className="flex items-center gap-2">
+                <MedidaEstadoBadge estado={medida.estado} />
+                <MedidaStatusBadge activo={medida.activo} />
+              </div>
+            }
+          />
           <Dato etiqueta="Vigencia" valor={`${formatFecha(medida.fechaInicio)} – ${formatFecha(medida.fechaFin)}`} />
           <Dato etiqueta="Consejo seccional" valor={medida.consejoSeccionalNombre} />
           <Dato etiqueta="Descripción" valor={medida.descripcion ?? "Sin descripción"} />
@@ -166,7 +192,7 @@ function DetalleMedida({ medida }: { medida: MedidaDetalle }) {
 }
 
 /** Par etiqueta y valor del detalle. */
-function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+function Dato({ etiqueta, valor }: { etiqueta: string; valor: ReactNode }) {
   return (
     <div>
       <dt className="text-xs text-slate-500">{etiqueta}</dt>

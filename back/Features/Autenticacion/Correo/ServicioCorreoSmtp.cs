@@ -12,7 +12,9 @@ namespace Runpd.Api.Features.Autenticacion.Correo;
 public sealed class ServicioCorreoSmtp : IServicioCorreo
 {
     private const string AsuntoContrasenaTemporal = "Contraseña temporal de RUNPD";
-    private const string NombrePlantilla = "Plantillas.contrasena-temporal.html";
+    private const string AsuntoNotificacionMedida = "Notificación de Medida de Descongestión — RUNPD";
+    private const string NombrePlantillaContrasena = "Plantillas.contrasena-temporal.html";
+    private const string NombrePlantillaNotificacion = "Plantillas.notificacion-medida.html";
     private const string NombreLogo = "Plantillas.RUNPD.png";
     private const string IdentificadorLogo = "logo-runpd";
     private const string MarcadorNombre = "{{NOMBRE}}";
@@ -30,7 +32,7 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
     }
 
     /// <summary>
-    /// Construye el correo con la plantilla y lo envía al usuario.
+    /// Construye el mensaje con la plantilla y lo envía al usuario.
     /// </summary>
     /// <param name="correoDestino">Correo electrónico del usuario.</param>
     /// <param name="primerNombre">Primer nombre del usuario, usado en el saludo.</param>
@@ -46,9 +48,46 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
         CancellationToken tokenCancelacion)
     {
         // Paso 1: construir el mensaje con la plantilla y el logo embebido.
-        var mensaje = ConstruirMensaje(correoDestino, primerNombre, contrasenaTemporal);
+        var mensaje = ConstruirMensajeContrasena(correoDestino, primerNombre, contrasenaTemporal);
 
         // Paso 2: conectar, autenticar si hay credenciales, enviar y cerrar la sesión.
+        await EnviarMensajeAsync(mensaje, tokenCancelacion);
+    }
+
+    /// <summary>
+    /// Construye el mensaje de notificación de medida y lo envía al despacho destinatario.
+    /// </summary>
+    /// <param name="correoDestino">Correo electrónico del administrador del despacho.</param>
+    /// <param name="nombreDespacho">Nombre del despacho destinatario.</param>
+    /// <param name="codigoDespacho">Código del despacho destinatario.</param>
+    /// <param name="esDespachoDescongestión">Indica si el despacho es de descongestión.</param>
+    /// <param name="datos">Datos de la medida y la participación del despacho.</param>
+    /// <param name="tokenCancelacion">Token para cancelar el envío.</param>
+    public async Task EnviarNotificacionMedidaAsync(
+        string correoDestino,
+        string nombreDespacho,
+        string codigoDespacho,
+        bool esDespachoDescongestión,
+        DatoNotificacionMedida datos,
+        CancellationToken tokenCancelacion)
+    {
+        // Paso 1: construir el mensaje con la plantilla y el logo embebido.
+        var mensaje = ConstruirMensajeNotificacion(
+            correoDestino,
+            nombreDespacho,
+            codigoDespacho,
+            esDespachoDescongestión,
+            datos);
+
+        // Paso 2: conectar, autenticar si hay credenciales, enviar y cerrar la sesión.
+        await EnviarMensajeAsync(mensaje, tokenCancelacion);
+    }
+
+    /// <summary>
+    /// Conecta, autentica si hay credenciales, envía el mensaje y cierra la sesión SMTP.
+    /// </summary>
+    private async Task EnviarMensajeAsync(MimeMessage mensaje, CancellationToken tokenCancelacion)
+    {
         using var cliente = new SmtpClient();
         var opcionesSeguridad = _configuracion.EnableSsl
             ? SecureSocketOptions.StartTls
@@ -65,9 +104,9 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
     }
 
     /// <summary>
-    /// Crea el mensaje MIME con el HTML de la plantilla y el logo como recurso vinculado.
+    /// Crea el mensaje MIME de contraseña temporal con el HTML de la plantilla y el logo como recurso vinculado.
     /// </summary>
-    private MimeMessage ConstruirMensaje(string correoDestino, string primerNombre, string contrasenaTemporal)
+    private MimeMessage ConstruirMensajeContrasena(string correoDestino, string primerNombre, string contrasenaTemporal)
     {
         var mensaje = new MimeMessage();
         mensaje.From.Add(MailboxAddress.Parse(_configuracion.From));
@@ -76,7 +115,7 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
 
         var cuerpo = new BodyBuilder
         {
-            HtmlBody = ObtenerHtml(primerNombre, contrasenaTemporal),
+            HtmlBody = ObtenerHtmlContrasena(primerNombre, contrasenaTemporal),
         };
 
         // El logo se adjunta con un Content-ID para que la plantilla lo muestre con cid:logo-runpd.
@@ -91,11 +130,42 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
     }
 
     /// <summary>
-    /// Rellena la plantilla HTML con el nombre y la contraseña, escapando ambos valores.
+    /// Crea el mensaje MIME de notificación de medida con el HTML de la plantilla y el logo como recurso vinculado.
     /// </summary>
-    private static string ObtenerHtml(string primerNombre, string contrasenaTemporal)
+    private MimeMessage ConstruirMensajeNotificacion(
+        string correoDestino,
+        string nombreDespacho,
+        string codigoDespacho,
+        bool esDespachoDescongestión,
+        DatoNotificacionMedida datos)
     {
-        using var lector = new StreamReader(ObtenerRecurso(NombrePlantilla));
+        var mensaje = new MimeMessage();
+        mensaje.From.Add(MailboxAddress.Parse(_configuracion.From));
+        mensaje.To.Add(MailboxAddress.Parse(correoDestino));
+        mensaje.Subject = AsuntoNotificacionMedida;
+
+        var cuerpo = new BodyBuilder
+        {
+            HtmlBody = ObtenerHtmlNotificacion(nombreDespacho, codigoDespacho, esDespachoDescongestión, datos),
+        };
+
+        // El logo se adjunta con un Content-ID para que la plantilla lo muestre con cid:logo-runpd.
+        var logo = cuerpo.LinkedResources.Add(
+            "RUNPD.png",
+            ObtenerRecurso(NombreLogo),
+            ContentType.Parse("image/png"));
+        logo.ContentId = IdentificadorLogo;
+
+        mensaje.Body = cuerpo.ToMessageBody();
+        return mensaje;
+    }
+
+    /// <summary>
+    /// Rellena la plantilla de contraseña temporal con el nombre y la contraseña, escapando ambos valores.
+    /// </summary>
+    private static string ObtenerHtmlContrasena(string primerNombre, string contrasenaTemporal)
+    {
+        using var lector = new StreamReader(ObtenerRecurso(NombrePlantillaContrasena));
         var html = lector.ReadToEnd();
 
         // La contraseña se reemplaza primero: su alfabeto no contiene llaves, así que nunca
@@ -106,6 +176,126 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
     }
 
     /// <summary>
+    /// Rellena la plantilla de notificación de medida con los datos del despacho y la medida.
+    /// </summary>
+    private static string ObtenerHtmlNotificacion(
+        string nombreDespacho,
+        string codigoDespacho,
+        bool esDespachoDescongestión,
+        DatoNotificacionMedida datos)
+    {
+        using var lector = new StreamReader(ObtenerRecurso(NombrePlantillaNotificacion));
+        var html = lector.ReadToEnd();
+
+        var fechaEnvio = datos.FechaEnvio ?? DateTime.UtcNow;
+        var fechaStr = fechaEnvio.ToString("yyyy-MM-dd");
+        var acuerdo = $"Acuerdo {datos.AcuerdoNumero} de {datos.AcuerdoAnio}";
+        var fechaInicioStr = $"{datos.FechaInicio.Day:D2}/{datos.FechaInicio.Month:D2}/{datos.FechaInicio.Year}";
+        var fechaFinStr = $"{datos.FechaFin.Day:D2}/{datos.FechaFin.Month:D2}/{datos.FechaFin.Year}";
+
+        var totalEnvia = datos.ProcesosEnvía.Sum(t => t.Procesos);
+        var totalRecibe = datos.ProcesosRecibe.Sum(t => t.Procesos);
+
+        // Construir filas del plan de participación
+        var filasPlan = new System.Text.StringBuilder();
+        foreach (var envia in datos.ProcesosEnvía)
+        {
+            filasPlan.Append(@$"<tr>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; white-space: nowrap;"">📤 Trasladará</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 18px; font-weight: 800; color: #1e3a6b; text-align: center;"">{envia.Procesos}</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px;"">proceso(s) a <strong>{EscapeHtml(envia.DespachoOtro)}</strong></td>
+                </tr>");
+        }
+        foreach (var recibe in datos.ProcesosRecibe)
+        {
+            filasPlan.Append(@$"<tr>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 600; white-space: nowrap;"">📥 Recibirá</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 18px; font-weight: 800; color: #1e3a6b; text-align: center;"">{recibe.Procesos}</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px;"">proceso(s) de <strong>{EscapeHtml(recibe.DespachoOtro)}</strong></td>
+                </tr>");
+        }
+
+        // Construir pasos siguientes
+        var pasosBuilder = new System.Text.StringBuilder();
+        if (esDespachoDescongestión)
+        {
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">1</span></td>
+                    <td style=""padding: 3px 0 12px 0;""><strong>Ingrese a RUNPD</strong> y verifique la información de la medida.</td>
+                </tr>");
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">2</span></td>
+                    <td style=""padding: 3px 0 12px 0;"">El <strong>Consejo Seccional de {EscapeHtml(datos.ConsejoSeccional)}</strong> le asignará los procesos dentro de las cantidades autorizadas.</td>
+                </tr>");
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">3</span></td>
+                    <td style=""padding: 3px 0 12px 0;"">Consulte los procesos recibidos en <em>Recepción y Seguimiento de Procesos</em> y registre sus actuaciones.</td>
+                </tr>");
+        }
+        else
+        {
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">1</span></td>
+                    <td style=""padding: 3px 0 12px 0;""><strong>Ingrese a RUNPD</strong> y verifique la información de la medida.</td>
+                </tr>");
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">2</span></td>
+                    <td style=""padding: 3px 0 12px 0;""><strong>Registre los procesos</strong> que se trasladarán (hasta {totalEnvia} según esta medida).</td>
+                </tr>");
+            pasosBuilder.Append(@$"<tr>
+                    <td width=""34"" style=""vertical-align: top; padding: 0 0 12px 0;""><span style=""display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background-color: #1e3a6b; color: #ffffff; font-weight: 700; font-size: 12px;"">3</span></td>
+                    <td style=""padding: 3px 0 12px 0;""><strong>Envíelos al Consejo Seccional de {EscapeHtml(datos.ConsejoSeccional)}</strong> para su distribución.</td>
+                </tr>");
+        }
+
+        var bannerReenvio = datos.Reenvio
+            ? @$"<table border=""0"" cellpadding=""0"" cellspacing=""0"" width=""100%"" style=""margin-bottom: 20px;"">
+                                    <tr><td style=""background-color: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; padding: 10px 14px; font-size: 13px; color: #92400e;"">
+                                        🔁 <strong>Reenvío:</strong> esta notificación reemplaza las anteriores e incluye la información actualizada de la medida.
+                                    </td></tr>
+                                </table>"
+            : "";
+
+        var resolucionHtml = !string.IsNullOrWhiteSpace(datos.ResolucionNumero)
+            ? $"Resolución {EscapeHtml(datos.ResolucionNumero)} de {datos.ResolucionAnio} · 📎 {EscapeHtml(datos.ResolucionArchivo ?? "")}"
+            : "<span style=\"color: #64748b;\">No aplica</span>";
+
+        var descripcionHtml = !string.IsNullOrWhiteSpace(datos.Descripcion)
+            ? $"<tr><td width=\"38%\" style=\"font-weight: 600; color: #64748b; vertical-align: top;\">Objeto:</td><td>{EscapeHtml(datos.Descripcion)}</td></tr>"
+            : "";
+
+        html = html.Replace("{{NOMBRE_DESPACHO}}", EscapeHtml(nombreDespacho));
+        html = html.Replace("{{CODIGO_DESPACHO}}", EscapeHtml(codigoDespacho));
+        html = html.Replace("{{FECHA_ENVIO}}", fechaStr);
+        html = html.Replace("{{REENVIO_BANNER}}", bannerReenvio);
+        html = html.Replace("{{ACUERDO}}", EscapeHtml(acuerdo));
+        html = html.Replace("{{ACUERDO_ARCHIVO}}", EscapeHtml(datos.AcuerdoArchivo ?? ""));
+        html = html.Replace("{{RESOLUCION}}", resolucionHtml);
+        html = html.Replace("{{CONSEJO_SECCIONAL}}", EscapeHtml(datos.ConsejoSeccional));
+        html = html.Replace("{{FECHA_INICIO}}", fechaInicioStr);
+        html = html.Replace("{{FECHA_FIN}}", fechaFinStr);
+        html = html.Replace("{{DESCRIPCION}}", descripcionHtml);
+        html = html.Replace("{{FILAS_PLAN}}", filasPlan.ToString());
+        var textoEnvia = totalEnvia > 0 ? $"Total a trasladar: <strong>{totalEnvia}</strong> proceso(s)." : "";
+        var textoRecibe = totalRecibe > 0 ? $"Total a recibir: <strong>{totalRecibe}</strong> proceso(s)." : "";
+
+        html = html.Replace("{{TOTAL_ENVIA_TEXTO}}", textoEnvia);
+        html = html.Replace("{{TOTAL_RECIBE_TEXTO}}", textoRecibe);
+        html = html.Replace("{{PASOS_SIGUIENTES}}", pasosBuilder.ToString());
+        html = html.Replace("{{ENLACE_SISTEMA}}", esDespachoDescongestión ? "index_admin_d.html" : "index_admin_p.html");
+
+        return html;
+    }
+
+    /// <summary>
+    /// Escapa un valor para su inclusión segura en HTML.
+    /// </summary>
+    private static string EscapeHtml(string valor)
+    {
+        return WebUtility.HtmlEncode(valor ?? string.Empty);
+    }
+
+    /// <summary>
     /// Obtiene una copia en memoria de un recurso embebido en el ensamblado.
     /// </summary>
     /// <exception cref="InvalidOperationException">El recurso no existe en el ensamblado.</exception>
@@ -113,7 +303,7 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
     {
         using var origen = Assembly.GetExecutingAssembly().GetManifestResourceStream(nombreRecurso)
             ?? throw new InvalidOperationException(
-                $"No se encontró la plantilla de correo '{nombreRecurso}' en el ensamblado.");
+                $"No se encontró el recurso '{nombreRecurso}' en el ensamblado.");
 
         var copia = new MemoryStream();
         origen.CopyTo(copia);

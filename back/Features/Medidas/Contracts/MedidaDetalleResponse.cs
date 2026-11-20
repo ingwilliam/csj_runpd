@@ -15,10 +15,11 @@ namespace Runpd.Api.Features.Medidas.Contracts;
 /// <param name="ResolucionNumero">Número de la resolución de creación de despachos, si existe.</param>
 /// <param name="ResolucionAnio">Año de la resolución, si existe.</param>
 /// <param name="ResolucionArchivo">Nombre del archivo de la resolución, si existe.</param>
-/// <param name="FechaRegistroUtc">Fecha de registro en UTC.</param>
-/// <param name="Estado">Estado de la medida.</param>
-/// <param name="Distribuciones">Traslados de procesos autorizados.</param>
-/// <param name="Administradores">Administradores asignados a cada despacho.</param>
+    /// <param name="FechaRegistroUtc">Fecha de registro en UTC.</param>
+    /// <param name="Estado">Estado de la medida.</param>
+    /// <param name="Activo">Indica si la medida está activa.</param>
+    /// <param name="Distribuciones">Traslados de procesos autorizados.</param>
+    /// <param name="Administradores">Administradores asignados a cada despacho.</param>
 public sealed record MedidaDetalleResponse(
     Guid Id,
     Guid ConsejoSeccionalId,
@@ -34,6 +35,7 @@ public sealed record MedidaDetalleResponse(
     string? ResolucionArchivo,
     DateTime FechaRegistroUtc,
     string Estado,
+    bool Activo,
     IReadOnlyList<DistribucionMedidaResponse> Distribuciones,
     IReadOnlyList<AdministradorMedidaResponse> Administradores);
 

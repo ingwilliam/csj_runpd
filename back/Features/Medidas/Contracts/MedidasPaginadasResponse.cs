@@ -10,8 +10,9 @@ namespace Runpd.Api.Features.Medidas.Contracts;
 /// <param name="TotalPaginas">Cantidad de páginas.</param>
 /// <param name="TotalMedidas">Total de medidas, sin búsqueda ni estado.</param>
 /// <param name="TotalCreadas">Total de medidas creadas, sin búsqueda.</param>
-/// <param name="TotalNotificadas">Total de medidas notificadas, sin búsqueda.</param>
-/// <param name="TotalAnuladas">Total de medidas anuladas, sin búsqueda.</param>
+    /// <param name="TotalNotificadas">Total de medidas notificadas, sin búsqueda.</param>
+    /// <param name="TotalActivas">Total de medidas activas, sin búsqueda.</param>
+    /// <param name="TotalInactivas">Total de medidas inactivas, sin búsqueda.</param>
 public sealed record MedidasPaginadasResponse(
     IReadOnlyList<MedidaResumenResponse> Items,
     int Pagina,
@@ -21,7 +22,8 @@ public sealed record MedidasPaginadasResponse(
     int TotalMedidas,
     int TotalCreadas,
     int TotalNotificadas,
-    int TotalAnuladas);
+    int TotalActivas,
+    int TotalInactivas);
 
 /// <summary>
 /// Resumen de una medida para el listado.
@@ -36,8 +38,9 @@ public sealed record MedidasPaginadasResponse(
 /// <param name="ResolucionNumero">Número de la resolución, si existe.</param>
 /// <param name="ResolucionAnio">Año de la resolución, si existe.</param>
 /// <param name="TotalDistribuciones">Cantidad de traslados de procesos registrados.</param>
-/// <param name="FechaRegistroUtc">Fecha de registro en UTC.</param>
-/// <param name="Estado">Estado de la medida.</param>
+    /// <param name="FechaRegistroUtc">Fecha de registro en UTC.</param>
+    /// <param name="Estado">Estado de la medida.</param>
+    /// <param name="Activo">Indica si la medida está activa.</param>
 public sealed record MedidaResumenResponse(
     Guid Id,
     string ConsejoSeccionalNombre,
@@ -50,4 +53,5 @@ public sealed record MedidaResumenResponse(
     int? ResolucionAnio,
     int TotalDistribuciones,
     DateTime FechaRegistroUtc,
-    string Estado);
+    string Estado,
+    bool Activo);

@@ -266,35 +266,74 @@ public sealed class MedidasController : ControllerBase
     }
 
     /// <summary>
-    /// Anula una medida del consejo del usuario. La medida anulada no admite más cambios.
+    /// Activa o inactiva una medida del consejo del usuario sin eliminar su registro.
     /// </summary>
     /// <param name="id">Identificador de la medida.</param>
+    /// <param name="activo">Nuevo estado activo: <see langword="true"/> para activar, <see langword="false"/> para inactivar.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
-    /// <returns>La medida anulada, o 404 o 409 según el motivo del rechazo.</returns>
-    [HttpPatch("{id:guid}/anulacion")]
+    /// <returns>La medida actualizada, o 404 o 409 según el motivo del rechazo.</returns>
+    [HttpPatch("{id:guid}/activo/{activo:bool}")]
     [Authorize(Roles = RolesConocidos.AdministradorConsejoSeccional)]
     [ProducesResponseType(typeof(MedidaResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<MedidaResponse>> Anular(Guid id, CancellationToken tokenCancelacion)
+    public async Task<ActionResult<MedidaResponse>> CambiarActivo(Guid id, bool activo, CancellationToken tokenCancelacion)
     {
         if (!TryObtenerUsuarioId(out var usuarioId))
         {
             return Unauthorized();
         }
 
-        var resultado = await _servicio.AnularAsync(usuarioId, id, tokenCancelacion);
+        var resultado = await _servicio.CambiarActivoAsync(usuarioId, id, activo, tokenCancelacion);
 
         return resultado.Estado switch
         {
             EstadoOperacionMedida.Ok => Ok(ConvertirRespuesta(resultado.Medida!)),
             EstadoOperacionMedida.UsuarioSinConsejo => SinConsejo(),
             EstadoOperacionMedida.NoEncontrada => NotFound(new { mensaje = "No se encontró la medida solicitada." }),
-            EstadoOperacionMedida.MedidaAnulada => Conflict(new { mensaje = "La medida ya está anulada." }),
             _ => throw new InvalidOperationException(
-                $"Estado de anulación de medida no controlado: {resultado.Estado}.")
+                $"Estado de cambio de activo de medida no controlado: {resultado.Estado}.")
+        };
+    }
+
+    /// <summary>
+    /// Notifica una medida de descongestión enviando un correo a cada despacho involucrado.
+    /// Solo se puede notificar una medida en estado "Creada".
+    /// </summary>
+    /// <param name="id">Identificador de la medida.</param>
+    /// <param name="solicitud">Indica si es un reenvío.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>200 si se notificó correctamente, 400 si la medida no está en estado "Creada", 404 si no existe.</returns>
+    [HttpPost("{id:guid}/notificar")]
+    [Authorize(Roles = RolesConocidos.AdministradorConsejoSeccional)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Notificar(
+        Guid id,
+        [FromBody] NotificarMedidaRequest solicitud,
+        CancellationToken tokenCancelacion)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+        {
+            return Unauthorized();
+        }
+
+        var resultado = await _servicio.NotificarAsync(usuarioId, id, solicitud.Reenvio, tokenCancelacion);
+
+        return resultado.Estado switch
+        {
+            EstadoOperacionMedida.Ok => Ok(new { mensaje = "La medida se notificó correctamente." }),
+            EstadoOperacionMedida.UsuarioSinConsejo => SinConsejo(),
+            EstadoOperacionMedida.NoEncontrada => NotFound(new { mensaje = "No se encontró la medida solicitada." }),
+            EstadoOperacionMedida.MedidaNotificada => Conflict(new { mensaje = "La medida ya fue notificada y no se puede notificar nuevamente." }),
+            _ => throw new InvalidOperationException(
+                $"Estado de notificación de medida no controlado: {resultado.Estado}.")
         };
     }
 
@@ -333,6 +372,7 @@ public sealed class MedidasController : ControllerBase
             medida.ResolucionArchivo,
             medida.FechaRegistroUtc,
             medida.CreadoPorUsuarioId,
-            medida.Estado);
+            medida.Estado,
+            medida.Activo);
     }
 }

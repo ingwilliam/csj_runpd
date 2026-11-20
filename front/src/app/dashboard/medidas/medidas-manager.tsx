@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useTransition } from "react";
+import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -19,7 +20,7 @@ import type {
   MedidaResumen,
   OpcionesMedidas,
 } from "@/lib/backend/types";
-import { anularMedidaAction, obtenerMedidaAction } from "./actions";
+import { cambiarActivoMedidaAction, notificarMedidaAction, obtenerMedidaAction } from "./actions";
 import { MedidaDetailDialog } from "./medida-detail-dialog";
 import { MedidaFormDialog } from "./medida-form-dialog";
 import { MedidasPagination } from "./medidas-pagination";
@@ -31,6 +32,16 @@ type Dialogo =
   | { tipo: "detalle"; medida: MedidaResumen }
   | { tipo: "editar"; medida: MedidaDetalle };
 
+type ConfirmacionActivo = {
+  medida: MedidaResumen;
+  activo: boolean;
+};
+
+// Solo se necesitan estos datos para confirmar la notificación; los aportan el listado y el detalle.
+type ConfirmacionNotificacion = {
+  medida: Pick<MedidaResumen, "id" | "acuerdoNumero" | "acuerdoAnio">;
+};
+
 type MedidasManagerProps = {
   medidas: MedidasPaginadas;
   /** Opciones para registrar medidas. Es `null` si el usuario no es Administrador del Consejo Seccional. */
@@ -40,14 +51,15 @@ type MedidasManagerProps = {
 };
 
 /**
- * Gestión de medidas: cabecera con búsqueda, filtros y alta, listado paginado y diálogos de detalle, edición y anulación.
- * Editar, anular y registrar solo se ofrecen cuando hay opciones, es decir, al Administrador del Consejo Seccional.
+ * Gestión de medidas: cabecera con búsqueda, filtros y alta, listado paginado y diálogos de detalle, edición y activación/inactivación.
+ * Editar, activar, inactivar y registrar solo se ofrecen cuando hay opciones, es decir, al Administrador del Consejo Seccional.
  */
 export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasManagerProps) {
   const puedeGestionar = opciones !== null;
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
-  const [medidaAAnular, setMedidaAAnular] = useState<MedidaResumen | null>(null);
-  const [, startTransition] = useTransition();
+  const [confirmacion, setConfirmacion] = useState<ConfirmacionActivo | null>(null);
+  const [confirmacionNotificacion, setConfirmacionNotificacion] = useState<ConfirmacionNotificacion | null>(null);
+  const [isPending, startTransition] = useTransition();
 
   const cerrarDialogo = useCallback(() => setDialogo(null), []);
 
@@ -62,21 +74,53 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
     setDialogo({ tipo: "editar", medida: resultado.medida });
   }
 
-  // Anula la medida confirmada y muestra el resultado.
-  function confirmarAnulacion() {
-    const medida = medidaAAnular;
-    setMedidaAAnular(null);
-    if (!medida) {
+  // Solicita cambiar el estado activo de una medida.
+  function solicitarCambioActivo(medida: MedidaResumen) {
+    setConfirmacion({ medida, activo: !medida.activo });
+  }
+
+  // Confirma el cambio de estado activo y muestra el resultado.
+  function confirmarCambioActivo() {
+    if (!confirmacion) {
       return;
     }
 
+    const { medida, activo } = confirmacion;
+    setConfirmacion(null);
+
     startTransition(async () => {
-      const resultado = await anularMedidaAction(medida.id);
-      if (resultado.message) {
-        if (resultado.ok) {
-          toast.success(resultado.message);
+      const resultadoAccion = await cambiarActivoMedidaAction(medida.id, activo);
+      if (resultadoAccion.message) {
+        if (resultadoAccion.ok) {
+          toast.success(resultadoAccion.message);
         } else {
-          toast.error(resultado.message);
+          toast.error(resultadoAccion.message);
+        }
+      }
+    });
+  }
+
+  // Solicita notificar una medida.
+  function solicitarNotificacion(medida: ConfirmacionNotificacion["medida"]) {
+    setConfirmacionNotificacion({ medida });
+  }
+
+  // Confirma la notificación y muestra el resultado.
+  function confirmarNotificacion() {
+    if (!confirmacionNotificacion) {
+      return;
+    }
+
+    const { medida } = confirmacionNotificacion;
+    setConfirmacionNotificacion(null);
+
+    startTransition(async () => {
+      const resultadoAccion = await notificarMedidaAction(medida.id, false);
+      if (resultadoAccion.message) {
+        if (resultadoAccion.ok) {
+          toast.success(resultadoAccion.message);
+        } else {
+          toast.error(resultadoAccion.message);
         }
       }
     });
@@ -90,7 +134,7 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
         totalMedidas={medidas.totalMedidas}
         totalCreadas={medidas.totalCreadas}
         totalNotificadas={medidas.totalNotificadas}
-        totalAnuladas={medidas.totalAnuladas}
+        totalInactivas={medidas.totalInactivas}
         puedeGestionar={puedeGestionar}
         onNuevaMedida={() => setDialogo({ tipo: "crear" })}
       />
@@ -109,7 +153,8 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
           puedeGestionar={puedeGestionar}
           onVer={(medida) => setDialogo({ tipo: "detalle", medida })}
           onEditar={abrirEdicion}
-          onAnular={setMedidaAAnular}
+          onNotificar={solicitarNotificacion}
+          onCambiarActivo={solicitarCambioActivo}
         />
       )}
 
@@ -130,6 +175,7 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
           medidaId={dialogo.medida.id}
           puedeEditar={puedeGestionar}
           onEditar={(medida) => setDialogo({ tipo: "editar", medida })}
+          onNotificar={(medida) => setConfirmacionNotificacion({ medida })}
           onCerrar={cerrarDialogo}
         />
       )}
@@ -138,29 +184,74 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
       )}
 
       <AlertDialog
-        open={medidaAAnular !== null}
+        open={confirmacion !== null}
         onOpenChange={(abierto) => {
-          if (!abierto) {
-            setMedidaAAnular(null);
+          if (!abierto && !isPending) {
+            setConfirmacion(null);
           }
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>¿Anular la medida?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {confirmacion?.activo ? "¿Activar la medida?" : "¿Inactivar la medida?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {medidaAAnular
-                ? `La medida del acuerdo ${medidaAAnular.acuerdoNumero} de ${medidaAAnular.acuerdoAnio} quedará anulada y no podrá editarse.`
-                : ""}
+              {confirmacion &&
+                (confirmacion.activo
+                  ? `${confirmacion.medida.acuerdoNumero} de ${confirmacion.medida.acuerdoAnio} volverá a estar disponible en el listado.`
+                  : `${confirmacion.medida.acuerdoNumero} de ${confirmacion.medida.acuerdoAnio} dejará de estar disponible, pero sus datos se conservan.`)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={confirmarAnulacion}
-              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmarCambioActivo();
+              }}
+              className={
+                confirmacion?.activo
+                  ? undefined
+                  : "bg-red-600 text-white hover:bg-red-700 focus-visible:ring-red-300"
+              }
             >
-              Anular medida
+              {isPending && <LoaderCircle className="animate-spin" />}
+              {confirmacion?.activo ? "Sí, activar" : "Sí, inactivar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={confirmacionNotificacion !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto && !isPending) {
+            setConfirmacionNotificacion(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Notificar la medida?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmacionNotificacion &&
+                `Se enviará un correo a cada despacho involucrado en la medida ${confirmacionNotificacion.medida.acuerdoNumero} de ${confirmacionNotificacion.medida.acuerdoAnio} con su participación en el plan de distribución.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPending}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmarNotificacion();
+              }}
+              className="bg-corporativo-azul text-white hover:bg-corporativo-azul/90 focus-visible:ring-corporativo-azul/30"
+            >
+              {isPending && <LoaderCircle className="animate-spin" />}
+              Sí, notificar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

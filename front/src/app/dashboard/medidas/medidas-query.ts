@@ -35,7 +35,7 @@ export function parseFiltrosMedidas(params: SearchParams): FiltrosMedidas {
     pagina: Number.isFinite(pagina) && pagina >= 1 ? Math.min(pagina, MAX_PAGINA) : 1,
     busqueda: busqueda.slice(0, MAX_BUSQUEDA),
     estado:
-      estado === "creadas" || estado === "notificadas" || estado === "anuladas"
+      estado === "creadas" || estado === "notificadas" || estado === "inactivas"
         ? estado
         : "todos",
   };

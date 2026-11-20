@@ -1,29 +1,29 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { Ban, Eye, Pencil, Scale } from "lucide-react";
+import { Eye, Mail, Pencil, Power, PowerOff, Scale } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MedidaResumen } from "@/lib/backend/types";
 import { formatFechaCreacion } from "@/lib/despachos/despacho-formato";
+import { MedidaEstadoBadge, MedidaStatusBadge } from "./medida-badges";
 
 type MedidasTableProps = {
   medidas: MedidaResumen[];
   puedeGestionar: boolean;
   onVer: (medida: MedidaResumen) => void;
   onEditar: (medida: MedidaResumen) => void;
-  onAnular: (medida: MedidaResumen) => void;
+  onNotificar: (medida: MedidaResumen) => void;
+  onCambiarActivo: (medida: MedidaResumen) => void;
 };
 
-/** Tabla de medidas con las acciones por fila. Editar y anular solo aparecen si la medida no está anulada. */
-export function MedidasTable({ medidas, puedeGestionar, onVer, onEditar, onAnular }: MedidasTableProps) {
+/** Tabla de medidas con las acciones por fila. Editar, notificar y activar/inactivar según el estado. */
+export function MedidasTable({ medidas, puedeGestionar, onVer, onEditar, onNotificar, onCambiarActivo }: MedidasTableProps) {
   const shouldReduceMotion = useReducedMotion();
 
   return (
     <div className="overflow-hidden rounded-2xl border border-corporativo-azul/10 bg-white shadow-sm">
       <ul className="divide-y divide-slate-100">
         {medidas.map((medida, index) => {
-          const anulada = medida.estado === "Anulada";
-
           return (
             <motion.li
               key={medida.id}
@@ -57,15 +57,8 @@ export function MedidasTable({ medidas, puedeGestionar, onVer, onEditar, onAnula
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
                   {medida.totalDistribuciones} distribución{medida.totalDistribuciones === 1 ? "" : "es"}
                 </span>
-                <span
-                  className={
-                    anulada
-                      ? "rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700"
-                      : "rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700"
-                  }
-                >
-                  {medida.estado}
-                </span>
+                <MedidaEstadoBadge estado={medida.estado} />
+                <MedidaStatusBadge activo={medida.activo} />
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -74,23 +67,50 @@ export function MedidasTable({ medidas, puedeGestionar, onVer, onEditar, onAnula
                   <Eye />
                   Ver
                 </Button>
-                {puedeGestionar && !anulada && (
+                {puedeGestionar && !medida.activo && (
                   <>
                     <Button type="button" variant="outline" size="sm" onClick={() => onEditar(medida)}>
                       <Pencil />
                       Editar
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onAnular(medida)}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Ban />
-                      Anular
-                    </Button>
+                    {medida.estado === "Creada" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onNotificar(medida)}
+                        className="text-corporativo-azul hover:text-corporativo-azul/90"
+                      >
+                        <Mail />
+                        Notificar
+                      </Button>
+                    )}
                   </>
+                )}
+                {puedeGestionar && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    title={
+                      medida.activo
+                        ? `Inactivar ${medida.acuerdoNumero}`
+                        : `Activar ${medida.acuerdoNumero}`
+                    }
+                    aria-label={
+                      medida.activo
+                        ? `Inactivar ${medida.acuerdoNumero}`
+                        : `Activar ${medida.acuerdoNumero}`
+                    }
+                    onClick={() => onCambiarActivo(medida)}
+                    className={
+                      medida.activo
+                        ? "text-red-600 hover:bg-red-50 hover:text-red-700"
+                        : "text-corporativo-verde hover:bg-corporativo-verde/10 hover:text-corporativo-verde"
+                    }
+                  >
+                    {medida.activo ? <PowerOff /> : <Power />}
+                  </Button>
                 )}
               </div>
             </motion.li>

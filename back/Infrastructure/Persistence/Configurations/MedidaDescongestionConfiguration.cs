@@ -82,6 +82,10 @@ public sealed class MedidaDescongestionConfiguration : IEntityTypeConfiguration<
             .HasMaxLength(20)
             .IsRequired();
 
+        constructor.Property(medida => medida.Activo)
+            .HasColumnName("Activo")
+            .IsRequired();
+
         // La vigencia debe terminar después de iniciar.
         // El estado solo puede tomar los valores definidos por el negocio.
         constructor.ToTable(tabla =>
@@ -91,14 +95,14 @@ public sealed class MedidaDescongestionConfiguration : IEntityTypeConfiguration<
                 "[FechaFin] > [FechaInicio]");
             tabla.HasCheckConstraint(
                 "CK_MedidasDescongestion_Estado",
-                "[Estado] IN ('Creada', 'Notificada', 'Anulada')");
+                "[Estado] IN ('Creada', 'Notificada', 'Inactiva')");
         });
 
         // Un mismo acuerdo no puede estar activo dos veces en el mismo consejo.
-        // Las medidas anuladas se excluyen para permitir volver a crear el acuerdo tras anularlo.
+        // Las medidas inactivas se excluyen para permitir volver a crear el acuerdo tras inactivarlo.
         constructor.HasIndex(medida => new { medida.AcuerdoNumero, medida.AcuerdoAnio, medida.ConsejoSeccionalId })
             .IsUnique()
-            .HasFilter("[Estado] <> 'Anulada'")
+            .HasFilter("[Activo] = 1")
             .HasDatabaseName("UX_MedidasDescongestion_Acuerdo");
 
         // Restrict: no se puede borrar un consejo ni un usuario que tenga medidas registradas.

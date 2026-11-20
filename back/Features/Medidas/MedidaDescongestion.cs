@@ -161,15 +161,29 @@ public sealed class MedidaDescongestion
     }
 
     /// <summary>
-    /// Anula la medida. Una medida anulada no se edita y libera su número de acuerdo para un nuevo registro.
+    /// Activa o inactiva la medida sin eliminar su registro.
     /// </summary>
-    public void Anular()
+    /// <param name="activo">Nuevo estado activo: <see langword="true"/> para activar, <see langword="false"/> para inactivar.</param>
+    public void CambiarActivo(bool activo)
     {
-        Estado = "Anulada";
+        Activo = activo;
     }
 
     /// <summary>
-    /// Obtiene el estado de la medida: "Creada", "Notificada" o "Anulada".
+    /// Marca la medida como notificada. Solo se puede aplicar una medida en estado "Creada".
+    /// </summary>
+    public void Notificar()
+    {
+        Estado = "Notificada";
+    }
+
+    /// <summary>
+    /// Obtiene si la medida está activa. Una medida nueva empieza activa.
+    /// </summary>
+    public bool Activo { get; private set; } = true;
+
+    /// <summary>
+    /// Obtiene el estado de la medida: "Creada", "Notificada" o "Inactiva".
     /// Una medida nueva empieza en "Creada".
     /// </summary>
     public string Estado { get; private set; } = string.Empty;
