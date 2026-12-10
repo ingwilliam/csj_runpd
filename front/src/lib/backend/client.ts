@@ -1,29 +1,39 @@
 import type {
   ActualizarDespachoRequest,
   ActualizarPerfilRequest,
+  ActualizarProcesoRequest,
   ActualizarUsuarioRequest,
   CambiarContrasenaRequest,
+  CatalogosProcesos,
   Circuito,
   CrearDespachoRequest,
+  CrearProcesoRequest,
   ConsejoSeccional,
   CrearUsuarioRequest,
   Departamento,
   Despacho,
   DespachosPaginados,
+  DespachoProceso,
   Distrito,
   Entidad,
+  EnvioProcesosRequest,
+  EnvioProcesosResponse,
   Especialidad,
   Jurisdiccion,
   ListarDespachosParams,
   ListarMedidasParams,
+  ListarProcesosParams,
   ListarUsuariosParams,
   LoginRequest,
   LoginResponse,
   MedidaDetalle,
+  MedidaOrigen,
   MedidasPaginadas,
   Municipio,
   OpcionesMedidas,
   Perfil,
+  Proceso,
+  ProcesosPaginados,
   RecuperarContrasenaRequest,
   ResolverTerritorioResponse,
   Rol,
@@ -536,6 +546,201 @@ async function requestMedidas(
         forbidden: "No tienes permiso para consultar medidas.",
         notFound: "No se encontró la medida solicitada.",
         conflict: "La medida está inactiva o el número de acuerdo ya existe.",
+      }),
+    );
+  }
+
+  return response;
+}
+
+/**
+ * Obtiene los despachos origen que el usuario administra en alguna medida.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @returns Los despachos origen disponibles.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listDespachosOrigenInBackend(
+  accessToken: string,
+): Promise<DespachoProceso[]> {
+  const response = await requestProcesos(accessToken, "/despachos");
+  return (await response.json()) as DespachoProceso[];
+}
+
+/**
+ * Obtiene las medidas notificadas y vigentes donde el usuario administra un despacho origen.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @returns Las medidas disponibles para registrar procesos.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listMedidasOrigenInBackend(
+  accessToken: string,
+): Promise<MedidaOrigen[]> {
+  const response = await requestProcesos(accessToken, "/medidas");
+  return (await response.json()) as MedidaOrigen[];
+}
+
+/**
+ * Obtiene una página de procesos de una medida para el despacho origen.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param medidaId Identificador de la medida.
+ * @param despachoOrigenId Identificador del despacho origen.
+ * @param params Página, tamaño y búsqueda solicitados.
+ * @returns La página de procesos.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listProcesosInBackend(
+  accessToken: string,
+  medidaId: string,
+  despachoOrigenId: string,
+  params: ListarProcesosParams = {},
+): Promise<ProcesosPaginados> {
+  const query = new URLSearchParams({
+    pagina: String(params.pagina ?? 1),
+    tamano: String(params.tamano ?? 20),
+  });
+  const busqueda = params.busqueda?.trim();
+  if (busqueda) {
+    query.set("busqueda", busqueda);
+  }
+
+  const response = await requestProcesos(
+    accessToken,
+    `/medidas/${encodeURIComponent(medidaId)}/despachos/${encodeURIComponent(despachoOrigenId)}/procesos?${query.toString()}`,
+  );
+  return (await response.json()) as ProcesosPaginados;
+}
+
+/**
+ * Obtiene el detalle de un proceso registrado por el despacho origen.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador del proceso.
+ * @returns El proceso solicitado.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function getProcesoInBackend(accessToken: string, id: string): Promise<Proceso> {
+  const response = await requestProcesos(accessToken, `/${encodeURIComponent(id)}`);
+  return (await response.json()) as Proceso;
+}
+
+/**
+ * Registra un proceso pendiente de envío.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param medidaId Identificador de la medida.
+ * @param despachoOrigenId Identificador del despacho origen.
+ * @param datos Datos del proceso y sus partes.
+ * @returns El proceso creado.
+ * @throws {BackendError} Si el cupo está lleno, el código existe o los datos no son válidos.
+ */
+export async function createProcesoInBackend(
+  accessToken: string,
+  medidaId: string,
+  despachoOrigenId: string,
+  datos: CrearProcesoRequest,
+): Promise<Proceso> {
+  const response = await requestProcesos(
+    accessToken,
+    `/medidas/${encodeURIComponent(medidaId)}/despachos/${encodeURIComponent(despachoOrigenId)}/procesos`,
+    { method: "POST", body: JSON.stringify(datos) },
+  );
+  return (await response.json()) as Proceso;
+}
+
+/**
+ * Actualiza un proceso pendiente de envío.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador del proceso.
+ * @param datos Datos nuevos del proceso y sus partes.
+ * @returns El proceso actualizado.
+ * @throws {BackendError} Si el proceso ya fue enviado o los datos no son válidos.
+ */
+export async function updateProcesoInBackend(
+  accessToken: string,
+  id: string,
+  datos: ActualizarProcesoRequest,
+): Promise<Proceso> {
+  const response = await requestProcesos(accessToken, `/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(datos),
+  });
+  return (await response.json()) as Proceso;
+}
+
+/**
+ * Elimina lógicamente un proceso pendiente de envío.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param id Identificador del proceso.
+ * @throws {BackendError} Si el proceso ya fue enviado o no existe.
+ */
+export async function deleteProcesoInBackend(accessToken: string, id: string): Promise<void> {
+  await requestProcesos(accessToken, `/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/**
+ * Envía procesos pendientes al administrador del despacho destino.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param medidaId Identificador de la medida.
+ * @param despachoOrigenId Identificador del despacho origen.
+ * @param datos Distribución, procesos seleccionados y nota.
+ * @returns El resultado del envío.
+ * @throws {BackendError} Si falla el correo, falta el administrador destino o los procesos no están pendientes.
+ */
+export async function enviarProcesosInBackend(
+  accessToken: string,
+  medidaId: string,
+  despachoOrigenId: string,
+  datos: EnvioProcesosRequest,
+): Promise<EnvioProcesosResponse> {
+  const response = await requestProcesos(
+    accessToken,
+    `/medidas/${encodeURIComponent(medidaId)}/despachos/${encodeURIComponent(despachoOrigenId)}/envios`,
+    { method: "POST", body: JSON.stringify(datos) },
+  );
+  return (await response.json()) as EnvioProcesosResponse;
+}
+
+/**
+ * Obtiene los catálogos fijos del formulario de procesos.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @returns Estados procesales, tipos de persona y roles de parte.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listCatalogosProcesosInBackend(
+  accessToken: string,
+): Promise<CatalogosProcesos> {
+  const response = await requestProcesos(accessToken, "/catalogos");
+  return (await response.json()) as CatalogosProcesos;
+}
+
+/**
+ * Envía una petición al recurso de procesos y convierte los errores HTTP en `BackendError`.
+ * @param accessToken Token de la sesión.
+ * @param subruta Ruta a añadir después de /procesos, incluido el query string si aplica.
+ * @param init Método y cuerpo de la petición; sin cuerpo se envía GET.
+ * @returns La respuesta exitosa.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+async function requestProcesos(
+  accessToken: string,
+  subruta: string,
+  init: Pick<RequestInit, "method" | "body"> = {},
+): Promise<Response> {
+  const response = await fetch(`${getApiUrl()}/procesos${subruta}`, {
+    ...init,
+    headers: {
+      Accept: "application/json",
+      ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new BackendError(
+      response.status,
+      await getErrorMessage(response, "No se pudo completar la operación. Intenta más tarde.", {
+        forbidden: "No tienes permiso para gestionar los procesos de este despacho.",
+        notFound: "No se encontró la medida o el proceso solicitado.",
+        conflict: "La operación no se puede completar con el estado actual del proceso o de la medida.",
       }),
     );
   }

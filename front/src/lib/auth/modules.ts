@@ -45,6 +45,13 @@ export const MODULES: AppModule[] = [
     href: "/dashboard/medidas",
     roles: [ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL, ROLE_ADMINISTRADOR_DEL_SISTEMA],
   },
+  {
+    id: "procesos",
+    title: "Registro de procesos de descongestión",
+    description: "Registra y envía los procesos de las medidas asignadas a su despacho.",
+    href: "/dashboard/procesos",
+    roles: [ROLE_ADMINISTRADOR_DEL_DESPACHO],
+  },
 ];
 
 /**

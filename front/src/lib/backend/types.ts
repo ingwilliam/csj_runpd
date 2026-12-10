@@ -445,3 +445,186 @@ export type CatalogosDespachos = {
   subEspecialidades: SubEspecialidad[];
   entidades: Entidad[];
 };
+
+/** Estado de envío de un proceso dentro de la medida. */
+export type EstadoEnvioProceso = "Pendiente" | "Enviado";
+
+/** Tipo de persona de una parte del proceso. */
+export type TipoPersonaProceso = "Natural" | "Juridica";
+
+/** Rol de una parte dentro del proceso. */
+export type RolParteProceso = "Demandante" | "Demandado";
+
+/** Despacho origen o destino dentro del módulo de procesos. */
+export type DespachoProceso = {
+  id: string;
+  codigo: string;
+  nombre: string;
+  esDescongestion: boolean;
+  estado: string;
+  promiscuo: boolean;
+  direccion: string | null;
+  correo: string | null;
+  municipioId: string;
+  municipioNombre: string;
+  jurisdiccionId: string;
+  jurisdiccionNombre: string;
+  distritoId: string | null;
+  distritoNombre: string | null;
+  circuitoId: string | null;
+  circuitoNombre: string | null;
+  especialidadId: string | null;
+  especialidadNombre: string | null;
+  subEspecialidadId: string | null;
+  subEspecialidadNombre: string | null;
+};
+
+/** Administrador asignado a un despacho dentro de una medida. */
+export type AdministradorProceso = {
+  usuarioId: string;
+  nombreCompleto: string;
+  correoElectronico: string;
+  activo: boolean;
+};
+
+/** Distribución origen-destino con sus cupos y administrador. */
+export type DestinoDistribucionProceso = {
+  distribucionId: string;
+  despachoId: string;
+  codigo: string;
+  nombre: string;
+  procesosAutorizados: number;
+  procesosRegistrados: number;
+  procesosPendientes: number;
+  procesosEnviados: number;
+  administrador: AdministradorProceso | null;
+};
+
+/** Medida en la que el usuario administra un despacho origen. */
+export type MedidaOrigen = {
+  medidaId: string;
+  despachoOrigenId: string;
+  consejoSeccionalId: string;
+  consejoSeccionalNombre: string;
+  acuerdoNumero: string;
+  acuerdoAnio: number;
+  resolucionNumero: string | null;
+  resolucionAnio: number | null;
+  fechaInicio: string;
+  fechaFin: string;
+  descripcion: string | null;
+  estado: string;
+  activo: boolean;
+  fechaRegistroUtc: string;
+  despachoOrigen: DespachoProceso;
+  destinos: DestinoDistribucionProceso[];
+  procesosAutorizados: number;
+  procesosRegistrados: number;
+  procesosPendientes: number;
+  procesosEnviados: number;
+  cupoDisponible: number;
+};
+
+/** Parte (demandante o demandado) de un proceso. */
+export type ParteProceso = {
+  id: string;
+  rol: RolParteProceso;
+  tipoPersona: TipoPersonaProceso;
+  primerNombre: string | null;
+  segundoNombre: string | null;
+  primerApellido: string | null;
+  segundoApellido: string | null;
+  razonSocial: string | null;
+  nombreCompleto: string;
+  correoElectronico: string;
+};
+
+/** Proceso registrado por el despacho origen. */
+export type Proceso = {
+  id: string;
+  medidaId: string;
+  distribucionId: string;
+  despachoDestinoId: string;
+  despachoDestinoCodigo: string;
+  despachoDestinoNombre: string;
+  codigo: string;
+  estadoProceso: string;
+  fechaUltimaActuacion: string;
+  linkProceso: string | null;
+  observaciones: string | null;
+  estadoEnvio: EstadoEnvioProceso;
+  fechaEnvioUtc: string | null;
+  notaEnvio: string | null;
+  demandantes: ParteProceso[];
+  demandados: ParteProceso[];
+};
+
+/** Página de procesos de una medida. */
+export type ProcesosPaginados = {
+  medida: MedidaOrigen;
+  items: Proceso[];
+  pagina: number;
+  tamano: number;
+  total: number;
+  totalPaginas: number;
+};
+
+/** Catálogos fijos del formulario de procesos. */
+export type CatalogosProcesos = {
+  estadosProceso: string[];
+  tiposPersona: TipoPersonaProceso[];
+  rolesParte: RolParteProceso[];
+};
+
+/** Parte enviada al registrar o editar un proceso. */
+export type ParteProcesoRequest = {
+  tipoPersona: TipoPersonaProceso;
+  primerNombre: string | null;
+  segundoNombre: string | null;
+  primerApellido: string | null;
+  segundoApellido: string | null;
+  razonSocial: string | null;
+  correoElectronico: string;
+};
+
+/** Datos editables de un proceso. */
+export type ProcesoDatosRequest = {
+  codigo: string;
+  estadoProceso: string;
+  fechaUltimaActuacion: string;
+  linkProceso: string | null;
+  observaciones: string | null;
+  demandantes: ParteProcesoRequest[];
+  demandados: ParteProcesoRequest[];
+};
+
+/** Cuerpo de POST /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/procesos. */
+export type CrearProcesoRequest = ProcesoDatosRequest & {
+  distribucionId: string;
+};
+
+/** Cuerpo de PUT /api/procesos/{id}. */
+export type ActualizarProcesoRequest = ProcesoDatosRequest;
+
+/** Cuerpo de POST /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/envios. */
+export type EnvioProcesosRequest = {
+  distribucionId: string;
+  procesoIds: string[];
+  nota: string | null;
+};
+
+/** Resultado de enviar procesos al despacho destino. */
+export type EnvioProcesosResponse = {
+  enviados: number;
+  destinatarioNombre: string;
+  destinatarioCorreo: string;
+  copias: string[];
+  fechaEnvioUtc: string;
+};
+
+/** Parámetros de consulta del listado de procesos. */
+export type ListarProcesosParams = {
+  pagina?: number;
+  tamano?: number;
+  busqueda?: string;
+};
