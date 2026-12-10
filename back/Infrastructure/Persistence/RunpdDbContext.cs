@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Runpd.Api.Features.Despachos;
 using Runpd.Api.Features.Medidas;
+using Runpd.Api.Features.Procesos;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.TablasMaestras.Circuitos;
 using Runpd.Api.Features.TablasMaestras.ConsejosSeccionales;
@@ -112,6 +113,16 @@ public sealed class RunpdDbContext(DbContextOptions<RunpdDbContext> options) : D
     /// Obtiene los administradores de despacho asignados a cada medida.
     /// </summary>
     public DbSet<MedidaAdministrador> MedidasAdministradores => Set<MedidaAdministrador>();
+
+    /// <summary>
+    /// Obtiene los procesos registrados por los despachos origen dentro de las medidas.
+    /// </summary>
+    public DbSet<ProcesoDescongestion> ProcesosDescongestion => Set<ProcesoDescongestion>();
+
+    /// <summary>
+    /// Obtiene las partes (demandantes y demandados) de los procesos.
+    /// </summary>
+    public DbSet<ProcesoParte> ProcesosPartes => Set<ProcesoParte>();
 
     /// <summary>
     /// Aplica las configuraciones explícitas de las entidades.

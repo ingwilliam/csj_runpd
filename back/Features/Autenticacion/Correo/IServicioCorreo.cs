@@ -39,6 +39,20 @@ public interface IServicioCorreo
         bool esDespachoDescongestión,
         DatoNotificacionMedida datos,
         CancellationToken tokenCancelacion);
+
+    /// <summary>
+    /// Envía al administrador del despacho destino la notificación de los procesos recibidos,
+    /// con copia a los administradores del consejo seccional.
+    /// </summary>
+    /// <param name="correoDestino">Correo electrónico del administrador del despacho destino.</param>
+    /// <param name="correosCopia">Correos del consejo seccional que reciben copia.</param>
+    /// <param name="datos">Datos de la medida, los despachos y los procesos enviados.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    Task EnviarNotificacionProcesosAsync(
+        string correoDestino,
+        IReadOnlyList<string> correosCopia,
+        DatoNotificacionProcesos datos,
+        CancellationToken tokenCancelacion);
 }
 
 /// <summary>
@@ -82,4 +96,69 @@ public sealed record DatoNotificacionMedida(
 public sealed record TrasladoDespacho(
     string DespachoOtro,
     int Procesos);
+
+/// <summary>
+/// Datos de una medida y de los procesos enviados al despacho destino.
+/// </summary>
+/// <param name="ConsejoSeccional">Nombre del consejo seccional.</param>
+/// <param name="AcuerdoNumero">Número del acuerdo.</param>
+/// <param name="AcuerdoAnio">Año del acuerdo.</param>
+/// <param name="ResolucionNumero">Número de la resolución, si existe.</param>
+/// <param name="ResolucionAnio">Año de la resolución, si existe.</param>
+/// <param name="FechaInicio">Inicio de la vigencia.</param>
+/// <param name="FechaFin">Fin de la vigencia.</param>
+/// <param name="FechaEnvio">Fecha y hora UTC del envío.</param>
+/// <param name="NombreDespachoOrigen">Nombre del despacho origen.</param>
+/// <param name="CodigoDespachoOrigen">Código del despacho origen.</param>
+/// <param name="NombreAdministradorOrigen">Nombre del administrador del despacho origen.</param>
+/// <param name="NombreDespachoDestino">Nombre del despacho destino.</param>
+/// <param name="CodigoDespachoDestino">Código del despacho destino.</param>
+/// <param name="NombreAdministradorDestino">Nombre del administrador del despacho destino.</param>
+/// <param name="Nota">Nota opcional del despacho origen.</param>
+/// <param name="Procesos">Procesos enviados.</param>
+public sealed record DatoNotificacionProcesos(
+    string ConsejoSeccional,
+    string AcuerdoNumero,
+    int AcuerdoAnio,
+    string? ResolucionNumero,
+    int? ResolucionAnio,
+    DateOnly FechaInicio,
+    DateOnly FechaFin,
+    DateTime FechaEnvio,
+    string NombreDespachoOrigen,
+    string CodigoDespachoOrigen,
+    string NombreAdministradorOrigen,
+    string NombreDespachoDestino,
+    string CodigoDespachoDestino,
+    string NombreAdministradorDestino,
+    string? Nota,
+    IReadOnlyList<ProcesoNotificado> Procesos);
+
+/// <summary>
+/// Proceso incluido en la notificación de envío.
+/// </summary>
+/// <param name="Codigo">Número de radicación.</param>
+/// <param name="EstadoProceso">Estado procesal actual.</param>
+/// <param name="FechaUltimaActuacion">Fecha de la última actuación.</param>
+/// <param name="LinkProceso">Enlace al expediente, si existe.</param>
+/// <param name="Observaciones">Observaciones del despacho origen, si existen.</param>
+/// <param name="Demandantes">Demandantes del proceso.</param>
+/// <param name="Demandados">Demandados del proceso.</param>
+public sealed record ProcesoNotificado(
+    string Codigo,
+    string EstadoProceso,
+    DateOnly FechaUltimaActuacion,
+    string? LinkProceso,
+    string? Observaciones,
+    IReadOnlyList<ParteNotificada> Demandantes,
+    IReadOnlyList<ParteNotificada> Demandados);
+
+/// <summary>
+/// Parte de un proceso incluida en la notificación de envío.
+/// </summary>
+/// <param name="Nombre">Nombre completo o razón social.</param>
+/// <param name="CorreoElectronico">Correo electrónico de la parte.</param>
+public sealed record ParteNotificada(
+    string Nombre,
+    string CorreoElectronico);
 

@@ -44,7 +44,10 @@ public enum EstadoOperacionMedida
     MedidaAnulada,
 
     /// <summary>La medida ya fue notificada y no se puede notificar nuevamente.</summary>
-    MedidaNotificada
+    MedidaNotificada,
+
+    /// <summary>La medida tiene procesos registrados y el plan de distribución o sus administradores no se pueden cambiar.</summary>
+    MedidaConProcesos
 }
 
 /// <summary>

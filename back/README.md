@@ -118,3 +118,33 @@ Endpoints:
 - `PATCH /api/despachos/{id}/activo/{true|false}`: cambia solo `Activo`. Solo `Administrador de la UDAE`.
 
 Respuestas de error: `400` si una relación no existe o está inactiva, `404` si el despacho no existe y `409` si el código ya pertenece a otro despacho.
+
+## Procesos de descongestión (despacho origen)
+
+Los procesos los registra el `Administrador del Despacho` que el Consejo Seccional asignó como administrador del **despacho origen** en una distribución de la medida. El rol `Administrador del sistema` no basta por sí solo. Solo se pueden seleccionar medidas activas, en estado `Notificada` y no vencidas.
+
+El cupo se controla por distribución origen→destino: cada proceso se asocia a una `MedidaDistribucion` y no puede superar sus `ProcesosAutorizados`. El envío es por lotes y puede ser parcial. Un proceso enviado queda bloqueado para edición y eliminación.
+
+Endpoints:
+
+- `GET /api/procesos/despachos`: despachos origen que el usuario administra en alguna medida, para mostrar su información.
+- `GET /api/procesos/medidas`: medidas donde el usuario administra un despacho origen, con su resumen, destinos, cupos y administradores.
+- `GET /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/procesos`: página de procesos con búsqueda por código, demandante o demandado.
+- `GET /api/procesos/{id}`: detalle del proceso con sus partes y datos de envío.
+- `POST /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/procesos`: registra un proceso pendiente.
+- `PUT /api/procesos/{id}`: actualiza un proceso pendiente.
+- `DELETE /api/procesos/{id}`: elimina lógicamente un proceso pendiente; los enviados no se pueden eliminar.
+- `POST /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/envios`: envía los procesos seleccionados al administrador del despacho destino.
+- `GET /api/procesos/catalogos`: estados procesales, tipos de persona y roles de parte.
+
+Reglas principales:
+
+- El código del proceso debe tener exactamente 23 dígitos y es único entre procesos activos.
+- La fecha de última actuación no puede ser futura.
+- Se exige al menos un demandante y un demandado. Para persona natural son obligatorios primer nombre y primer apellido; para persona jurídica, la razón social. Todas las partes requieren correo válido.
+- Los procesos nuevos quedan en estado `Pendiente`; el envío los pasa a `Enviado` con fecha y usuario.
+- El envío exige que el despacho destino tenga un administrador activo con correo en la medida.
+- La notificación se envía al administrador del destino con copia a los administradores activos del Consejo Seccional. Si falla el SMTP, los procesos no se marcan como enviados y se puede reintentar.
+- Si una medida ya tiene procesos, no se pueden cambiar sus distribuciones ni sus administradores; los demás datos de la medida se pueden actualizar. El backend responde `409` si el plan cambia.
+
+Respuestas de error: `400` por datos inválidos, `403` si el usuario no administra el despacho origen, `404` si la medida o el proceso no existen, `409` por cupo completo, código repetido, medida no disponible, proceso ya enviado o destino sin administrador, y `502` si falla el correo. La eliminación de procesos pendientes es lógica: se conserva el registro con `Activo = 0`.

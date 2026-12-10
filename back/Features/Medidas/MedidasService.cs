@@ -2,6 +2,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Runpd.Api.Features.Autenticacion.Correo;
 using Runpd.Api.Features.Medidas.Contracts;
+using Runpd.Api.Features.Procesos;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Infrastructure.Persistence;
 
@@ -346,6 +347,13 @@ public sealed class MedidasService
             return new ResultadoMedida(EstadoOperacionMedida.AdministradoresInvalidos, null);
         }
 
+        // Una medida con procesos registrados conserva su plan de distribución y sus administradores.
+        var tieneProcesos = await TieneProcesosAsync(entidad.Id, tokenCancelacion);
+        if (tieneProcesos && !await PlanDistribucionSinCambiosAsync(entidad.Id, solicitud, tokenCancelacion))
+        {
+            return new ResultadoMedida(EstadoOperacionMedida.MedidaConProcesos, null);
+        }
+
         // Paso 3: guardar los archivos nuevos. Si algo falla, se eliminan para no dejar huérfanos.
         var archivosNuevos = new List<string>();
         var archivoAcuerdoAnterior = entidad.AcuerdoArchivo;
@@ -378,7 +386,11 @@ public sealed class MedidasService
                 nuevoAcuerdo,
                 nuevaResolucion);
 
-            await ReemplazarHijosAsync(entidad.Id, solicitud, tokenCancelacion);
+            if (!tieneProcesos)
+            {
+                await ReemplazarHijosAsync(entidad.Id, solicitud, tokenCancelacion);
+            }
+
             await _contexto.SaveChangesAsync(tokenCancelacion);
         }
         catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
@@ -414,6 +426,90 @@ public sealed class MedidasService
         }
 
         return new ResultadoMedida(EstadoOperacionMedida.Ok, entidad);
+    }
+
+    // Indica si la medida tiene procesos registrados que dependen de sus distribuciones.
+    // Se incluyen los eliminados lógicamente porque conservan la referencia a la distribución.
+    private async Task<bool> TieneProcesosAsync(Guid medidaId, CancellationToken tokenCancelacion)
+    {
+        return await _contexto.ProcesosDescongestion
+            .AnyAsync(proceso => proceso.MedidaId == medidaId, tokenCancelacion);
+    }
+
+    // Comprueba si el plan solicitado es idéntico al actual, para permitir cambios de datos sin romper procesos.
+    private async Task<bool> PlanDistribucionSinCambiosAsync(
+        Guid medidaId,
+        MedidaRequest solicitud,
+        CancellationToken tokenCancelacion)
+    {
+        var distribucionesActuales = await _contexto.MedidasDistribuciones
+            .AsNoTracking()
+            .Where(distribucion => distribucion.MedidaId == medidaId)
+            .Select(distribucion => new
+            {
+                distribucion.DespachoOrigenId,
+                distribucion.DespachoDestinoId,
+                distribucion.ProcesosAutorizados
+            })
+            .ToListAsync(tokenCancelacion);
+
+        var distribucionesSolicitadas = solicitud.Distribuciones
+            .Select(distribucion => new
+            {
+                distribucion.DespachoOrigenId,
+                distribucion.DespachoDestinoId,
+                distribucion.ProcesosAutorizados
+            })
+            .ToList();
+
+        if (distribucionesActuales.Count != distribucionesSolicitadas.Count)
+        {
+            return false;
+        }
+
+        var actuales = distribucionesActuales
+            .Select(distribucion => (
+                distribucion.DespachoOrigenId,
+                distribucion.DespachoDestinoId,
+                distribucion.ProcesosAutorizados))
+            .ToHashSet();
+
+        var solicitadas = distribucionesSolicitadas
+            .Select(distribucion => (
+                distribucion.DespachoOrigenId,
+                distribucion.DespachoDestinoId,
+                distribucion.ProcesosAutorizados))
+            .ToHashSet();
+
+        if (!actuales.SetEquals(solicitadas))
+        {
+            return false;
+        }
+
+        var administradoresActuales = await _contexto.MedidasAdministradores
+            .AsNoTracking()
+            .Where(administrador => administrador.MedidaId == medidaId)
+            .Select(administrador => new { administrador.DespachoId, administrador.UsuarioId })
+            .ToListAsync(tokenCancelacion);
+
+        var administradoresSolicitados = solicitud.Administradores
+            .Select(administrador => new { administrador.DespachoId, administrador.UsuarioId })
+            .ToList();
+
+        if (administradoresActuales.Count != administradoresSolicitados.Count)
+        {
+            return false;
+        }
+
+        var administradoresActualesSet = administradoresActuales
+            .Select(administrador => (administrador.DespachoId, administrador.UsuarioId))
+            .ToHashSet();
+
+        var administradoresSolicitadosSet = administradoresSolicitados
+            .Select(administrador => (administrador.DespachoId, administrador.UsuarioId))
+            .ToHashSet();
+
+        return administradoresActualesSet.SetEquals(administradoresSolicitadosSet);
     }
 
     // Reemplaza las distribuciones y administradores de la medida con los recibidos.

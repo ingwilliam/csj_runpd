@@ -13,8 +13,10 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
 {
     private const string AsuntoContrasenaTemporal = "Contraseña temporal de RUNPD";
     private const string AsuntoNotificacionMedida = "Notificación de Medida de Descongestión — RUNPD";
+    private const string AsuntoNotificacionProcesos = "Procesos recibidos por medida de descongestión — RUNPD";
     private const string NombrePlantillaContrasena = "Plantillas.contrasena-temporal.html";
     private const string NombrePlantillaNotificacion = "Plantillas.notificacion-medida.html";
+    private const string NombrePlantillaNotificacionProcesos = "Plantillas.notificacion-procesos.html";
     private const string NombreLogo = "Plantillas.RUNPD.png";
     private const string IdentificadorLogo = "logo-runpd";
     private const string MarcadorNombre = "{{NOMBRE}}";
@@ -80,6 +82,23 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
             datos);
 
         // Paso 2: conectar, autenticar si hay credenciales, enviar y cerrar la sesión.
+        await EnviarMensajeAsync(mensaje, tokenCancelacion);
+    }
+
+    /// <summary>
+    /// Construye el mensaje de procesos recibidos y lo envía al despacho destino con copia al consejo.
+    /// </summary>
+    /// <param name="correoDestino">Correo electrónico del administrador del despacho destino.</param>
+    /// <param name="correosCopia">Correos del consejo seccional que reciben copia.</param>
+    /// <param name="datos">Datos de la medida, los despachos y los procesos enviados.</param>
+    /// <param name="tokenCancelacion">Token para cancelar el envío.</param>
+    public async Task EnviarNotificacionProcesosAsync(
+        string correoDestino,
+        IReadOnlyList<string> correosCopia,
+        DatoNotificacionProcesos datos,
+        CancellationToken tokenCancelacion)
+    {
+        var mensaje = ConstruirMensajeNotificacionProcesos(correoDestino, correosCopia, datos);
         await EnviarMensajeAsync(mensaje, tokenCancelacion);
     }
 
@@ -158,6 +177,117 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
 
         mensaje.Body = cuerpo.ToMessageBody();
         return mensaje;
+    }
+
+    /// <summary>
+    /// Crea el mensaje MIME de procesos recibidos con el HTML de la plantilla y el logo como recurso vinculado.
+    /// </summary>
+    private MimeMessage ConstruirMensajeNotificacionProcesos(
+        string correoDestino,
+        IReadOnlyList<string> correosCopia,
+        DatoNotificacionProcesos datos)
+    {
+        var mensaje = new MimeMessage();
+        mensaje.From.Add(MailboxAddress.Parse(_configuracion.From));
+        mensaje.To.Add(MailboxAddress.Parse(correoDestino));
+        mensaje.Subject = AsuntoNotificacionProcesos;
+
+        foreach (var correoCopia in correosCopia
+            .Where(correo => !string.IsNullOrWhiteSpace(correo))
+            .Where(correo => !string.Equals(correo, correoDestino, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            mensaje.Cc.Add(MailboxAddress.Parse(correoCopia));
+        }
+
+        var cuerpo = new BodyBuilder
+        {
+            HtmlBody = ObtenerHtmlNotificacionProcesos(datos, correosCopia),
+        };
+
+        var logo = cuerpo.LinkedResources.Add(
+            "RUNPD.png",
+            ObtenerRecurso(NombreLogo),
+            ContentType.Parse("image/png"));
+        logo.ContentId = IdentificadorLogo;
+
+        mensaje.Body = cuerpo.ToMessageBody();
+        return mensaje;
+    }
+
+    /// <summary>
+    /// Rellena la plantilla de notificación de procesos con los datos de la medida y del envío.
+    /// </summary>
+    private static string ObtenerHtmlNotificacionProcesos(
+        DatoNotificacionProcesos datos,
+        IReadOnlyList<string> correosCopia)
+    {
+        using var lector = new StreamReader(ObtenerRecurso(NombrePlantillaNotificacionProcesos));
+        var html = lector.ReadToEnd();
+
+        var fechaEnvio = datos.FechaEnvio.ToString("yyyy-MM-dd");
+        var acuerdo = $"Acuerdo {datos.AcuerdoNumero} de {datos.AcuerdoAnio}";
+        var resolucion = string.IsNullOrWhiteSpace(datos.ResolucionNumero)
+            ? "No aplica"
+            : $"Resolución {datos.ResolucionNumero} de {datos.ResolucionAnio}";
+        var vigencia = $"{datos.FechaInicio.Day:D2}/{datos.FechaInicio.Month:D2}/{datos.FechaInicio.Year} al {datos.FechaFin.Day:D2}/{datos.FechaFin.Month:D2}/{datos.FechaFin.Year}";
+        var copia = correosCopia.Count == 0
+            ? "Sin copia al consejo seccional"
+            : $"CC: {string.Join(", ", correosCopia.Select(EscapeHtml))}";
+
+        var filasProcesos = new System.Text.StringBuilder();
+        foreach (var proceso in datos.Procesos)
+        {
+            var demandantes = string.Join(
+                ", ",
+                proceso.Demandantes.Select(parte => $"{parte.Nombre} ({parte.CorreoElectronico})"));
+            var demandados = string.Join(
+                ", ",
+                proceso.Demandados.Select(parte => $"{parte.Nombre} ({parte.CorreoElectronico})"));
+            var enlace = string.IsNullOrWhiteSpace(proceso.LinkProceso)
+                ? "<span style=\"color: #94a3b8;\">—</span>"
+                : $"<a href=\"{EscapeHtml(proceso.LinkProceso)}\" target=\"_blank\" rel=\"noopener\" style=\"color: #1e3a6b; font-weight: 600;\">Abrir</a>";
+            var fechaActuacion = $"{proceso.FechaUltimaActuacion.Day:D2}/{proceso.FechaUltimaActuacion.Month:D2}/{proceso.FechaUltimaActuacion.Year}";
+            var observaciones = string.IsNullOrWhiteSpace(proceso.Observaciones)
+                ? string.Empty
+                : $"<div style=\"margin-top: 3px; color: #64748b;\">{EscapeHtml(proceso.Observaciones)}</div>";
+
+            filasProcesos.Append($@"
+                <tr>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-weight: 700; color: #1e3a6b; white-space: nowrap;"">{EscapeHtml(proceso.Codigo)}</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px;"">
+                        <div><strong>Dte.</strong> {EscapeHtml(demandantes)}</div>
+                        <div style=""margin-top: 3px;""><strong>Ddo.</strong> {EscapeHtml(demandados)}</div>
+                    </td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px;"">{EscapeHtml(proceso.EstadoProceso)}{observaciones}</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; white-space: nowrap;"">{fechaActuacion}</td>
+                    <td style=""padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; text-align: center;"">{enlace}</td>
+                </tr>");
+        }
+
+        var nota = string.IsNullOrWhiteSpace(datos.Nota)
+            ? string.Empty
+            : $@"<div style=""background-color: #f0f9ff; border: 1px solid #bae6fd; color: #0c4a6e; border-radius: 6px; padding: 10px 14px; font-size: 13px; margin-bottom: 20px;"">
+                    <strong>Nota del despacho origen:</strong> {EscapeHtml(datos.Nota)}
+                </div>";
+
+        html = html.Replace("{{NOMBRE_ADMIN_DESTINO}}", EscapeHtml(datos.NombreAdministradorDestino));
+        html = html.Replace("{{NOMBRE_DESPACHO_DESTINO}}", EscapeHtml(datos.NombreDespachoDestino));
+        html = html.Replace("{{CODIGO_DESPACHO_DESTINO}}", EscapeHtml(datos.CodigoDespachoDestino));
+        html = html.Replace("{{NOMBRE_DESPACHO_ORIGEN}}", EscapeHtml(datos.NombreDespachoOrigen));
+        html = html.Replace("{{CODIGO_DESPACHO_ORIGEN}}", EscapeHtml(datos.CodigoDespachoOrigen));
+        html = html.Replace("{{NOMBRE_ADMIN_ORIGEN}}", EscapeHtml(datos.NombreAdministradorOrigen));
+        html = html.Replace("{{ACUERDO}}", EscapeHtml(acuerdo));
+        html = html.Replace("{{RESOLUCION}}", EscapeHtml(resolucion));
+        html = html.Replace("{{CONSEJO_SECCIONAL}}", EscapeHtml(datos.ConsejoSeccional));
+        html = html.Replace("{{VIGENCIA}}", EscapeHtml(vigencia));
+        html = html.Replace("{{FECHA_ENVIO}}", fechaEnvio);
+        html = html.Replace("{{COPIA}}", copia);
+        html = html.Replace("{{TOTAL_PROCESOS}}", datos.Procesos.Count.ToString());
+        html = html.Replace("{{NOTA}}", nota);
+        html = html.Replace("{{FILAS_PROCESOS}}", filasProcesos.ToString());
+
+        return html;
     }
 
     /// <summary>

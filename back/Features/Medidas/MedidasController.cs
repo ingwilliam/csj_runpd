@@ -219,6 +219,8 @@ public sealed class MedidasController : ControllerBase
                 new { mensaje = "Hay una distribución o un administrador de despacho repetido en la medida." }),
             EstadoOperacionMedida.AcuerdoDuplicado => Conflict(
                 new { mensaje = "Ya existe una medida con ese número y año de acuerdo en el consejo seccional." }),
+            EstadoOperacionMedida.MedidaConProcesos => Conflict(
+                new { mensaje = "La medida tiene procesos registrados. No se pueden cambiar sus distribuciones ni sus administradores." }),
             _ => throw new InvalidOperationException(
                 $"Estado de actualización de medida no controlado: {resultado.Estado}.")
         };

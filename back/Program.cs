@@ -10,6 +10,7 @@ using Runpd.Api.Features.Autenticacion.Correo;
 using Runpd.Api.Features.Despachos;
 using Runpd.Api.Features.Medidas;
 using Runpd.Api.Features.Perfil;
+using Runpd.Api.Features.Procesos;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.TablasMaestras.Circuitos;
 using Runpd.Api.Features.TablasMaestras.ConsejosSeccionales;
@@ -127,6 +128,7 @@ builder.Services.AddScoped<DistritosService>();
 builder.Services.AddScoped<CircuitosService>();
 builder.Services.AddScoped<DespachosClasificacionesService>();
 builder.Services.AddScoped<DespachosService>();
+builder.Services.AddScoped<ProcesosService>();
 builder.Services.AddSingleton<GeneradorContrasenaTemporal>();
 builder.Services.AddScoped<IServicioCorreo, ServicioCorreoSmtp>();
 
