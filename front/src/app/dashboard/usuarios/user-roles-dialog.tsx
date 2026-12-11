@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { cn } from "cn";
 import { LoaderCircle, Save, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -15,10 +15,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Rol, Usuario } from "@/lib/backend/types";
-import { ROLE_ADMINISTRADOR_DEL_SISTEMA } from "@/lib/auth/modules";
+import type { ConsejoSeccional, Rol, Usuario } from "@/lib/backend/types";
+import {
+  ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
+  ROLE_ADMINISTRADOR_DEL_DESPACHO,
+  ROLE_ADMINISTRADOR_DEL_SISTEMA,
+} from "@/lib/auth/modules";
 import { buildNombreCompleto } from "@/lib/usuarios/usuario-formato";
 import { actualizarRolesAction, type UsuarioActionState } from "./actions";
+import { UserScopeFields } from "./user-scope-fields";
 
 const ESTADO_INICIAL: UsuarioActionState = { ok: false, message: null };
 
@@ -26,6 +31,7 @@ type UserRolesDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   roles: Rol[];
+  consejos: ConsejoSeccional[];
   usuario: Usuario;
   usuarioActualId: string;
   onCompleted: () => void;
@@ -36,6 +42,7 @@ export function UserRolesDialog({
   open,
   onOpenChange,
   roles,
+  consejos,
   usuario,
   usuarioActualId,
   onCompleted,
@@ -64,6 +71,27 @@ export function UserRolesDialog({
   const conservaRolAdministrador = rolAdministrador
     ? rolesAsignados.has(rolAdministrador.id)
     : false;
+  const rolConsejo = roles.find(
+    (rol) => rol.nombre === ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
+  );
+  const rolDespacho = roles.find(
+    (rol) => rol.nombre === ROLE_ADMINISTRADOR_DEL_DESPACHO,
+  );
+
+  // Los campos de consejo y despacho siguen a los checkboxes, igual que en el formulario completo.
+  const [tieneRolConsejo, setTieneRolConsejo] = useState(
+    rolConsejo ? rolesAsignados.has(rolConsejo.id) : false,
+  );
+  const [tieneRolDespacho, setTieneRolDespacho] = useState(
+    rolDespacho ? rolesAsignados.has(rolDespacho.id) : false,
+  );
+  const [consejoSeleccionado, setConsejoSeleccionado] = useState(
+    usuario.consejoSeccionalId ?? "",
+  );
+  const [despachoSeleccionado, setDespachoSeleccionado] = useState(
+    usuario.despachoId ?? "",
+  );
+  const muestraConsejo = tieneRolConsejo || tieneRolDespacho;
 
   return (
     <Dialog
@@ -118,6 +146,18 @@ export function UserRolesDialog({
                         value={rol.id}
                         defaultChecked={rolesAsignados.has(rol.id)}
                         disabled={isPending}
+                        onCheckedChange={
+                          rol.id === rolConsejo?.id
+                            ? (checked) => setTieneRolConsejo(checked === true)
+                            : rol.id === rolDespacho?.id
+                              ? (checked) => {
+                                  setTieneRolDespacho(checked === true);
+                                  if (checked !== true) {
+                                    setDespachoSeleccionado("");
+                                  }
+                                }
+                              : undefined
+                        }
                         className="mt-0.5"
                       />
                     )}
@@ -135,6 +175,21 @@ export function UserRolesDialog({
                 );
               })}
             </div>
+          )}
+
+          {muestraConsejo && (
+            <UserScopeFields
+              abierto={open}
+              consejos={consejos}
+              consejoSeccionalId={consejoSeleccionado}
+              despachoId={despachoSeleccionado}
+              usuarioId={usuario.id}
+              necesitaConsejo={muestraConsejo}
+              necesitaDespacho={tieneRolDespacho}
+              disabled={isPending}
+              onConsejoChange={setConsejoSeleccionado}
+              onDespachoChange={setDespachoSeleccionado}
+            />
           )}
 
           {esUsuarioActual && (

@@ -73,15 +73,28 @@ export type UsuarioDatos = {
 export type CrearUsuarioRequest = UsuarioDatos & {
   contrasena: string;
   roles?: string[];
-  /** Obligatorio solo si se asigna el rol de Administrador del Consejo Seccional. */
+  /** Obligatorio si se asigna el rol de Administrador del Consejo Seccional o del Despacho. */
   consejoSeccionalId?: string | null;
+  /** Obligatorio solo si se asigna el rol de Administrador del Despacho. */
+  despachoId?: string | null;
 };
 
 /** Cuerpo de PUT /api/usuarios/{id}. Si se envían roles, reemplazan los actuales. */
 export type ActualizarUsuarioRequest = UsuarioDatos & {
   roles?: string[];
-  /** Valor final del consejo: el backend lo borra si no se envía con el rol de consejo. */
+  /** Valor final del consejo: el backend lo borra si no se envía con un rol que lo exija. */
   consejoSeccionalId?: string | null;
+  /** Valor final del despacho: el backend lo borra si no se envía con el rol de despacho. */
+  despachoId?: string | null;
+};
+
+/** Cuerpo de PUT /api/usuarios/{id}/roles. */
+export type ActualizarRolesRequest = {
+  roles: string[];
+  /** Consejo final; si se omite, se conserva el actual. */
+  consejoSeccionalId?: string | null;
+  /** Despacho final; si se omite, se conserva el actual. */
+  despachoId?: string | null;
 };
 
 /** Estado por el que se puede filtrar el listado de usuarios. */
@@ -109,6 +122,8 @@ export type Usuario = {
   roles: RolAsignado[];
   consejoSeccionalId: string | null;
   consejoSeccionalNombre: string | null;
+  despachoId: string | null;
+  despachoNombre: string | null;
 };
 
 /** Despacho seleccionable al registrar una medida (GET /api/medidas/opciones). */
@@ -116,11 +131,40 @@ export type OpcionDespachoMedida = {
   id: string;
   codigo: string;
   nombre: string;
+  /** Indica si el despacho tiene un administrador activo asignado. */
+  tieneAdministrador: boolean;
+  /** Usuario asignado al despacho, activo o inactivo. */
+  administrador: OpcionAdministradorDespacho | null;
 };
 
-/** Administrador de despacho seleccionable al registrar una medida (GET /api/medidas/opciones). */
-export type OpcionUsuarioMedida = {
+/** Usuario asignado como administrador de un despacho. */
+export type OpcionAdministradorDespacho = {
   id: string;
+  primerNombre: string;
+  segundoNombre: string | null;
+  primerApellido: string;
+  segundoApellido: string | null;
+  correoElectronico: string;
+  activo: boolean;
+};
+
+/** Despacho seleccionable en un formulario (GET /api/despachos/opciones). */
+export type DespachoOpcion = {
+  id: string;
+  codigo: string;
+  nombre: string;
+};
+
+/** Respuesta de GET /api/medidas/opciones: despachos del consejo del usuario autenticado. */
+export type OpcionesMedidas = {
+  despachos: OpcionDespachoMedida[];
+};
+
+/** Tipo de solicitud de administrador de despacho. */
+export type TipoSolicitudAdministrador = "Creacion" | "Cambio";
+
+/** Datos propuestos para el nuevo administrador de un despacho. */
+export type NuevoAdministradorSolicitud = {
   primerNombre: string;
   segundoNombre: string | null;
   primerApellido: string;
@@ -128,10 +172,11 @@ export type OpcionUsuarioMedida = {
   correoElectronico: string;
 };
 
-/** Respuesta de GET /api/medidas/opciones: despachos y usuarios del consejo del usuario autenticado. */
-export type OpcionesMedidas = {
-  despachos: OpcionDespachoMedida[];
-  usuarios: OpcionUsuarioMedida[];
+/** Cuerpo de POST /api/medidas/solicitud-administrador-despacho. */
+export type SolicitudAdministradorRequest = {
+  despachoId: string;
+  tipo: TipoSolicitudAdministrador;
+  nuevoAdministrador: NuevoAdministradorSolicitud;
 };
 
 /** Estado de una medida de descongestión. */
@@ -209,6 +254,7 @@ export type AdministradorMedida = {
   segundoApellido: string | null;
   correoElectronico: string;
   usuarioId: string;
+  activo: boolean;
 };
 
 /** Detalle de una medida: GET /api/medidas/{id}. */

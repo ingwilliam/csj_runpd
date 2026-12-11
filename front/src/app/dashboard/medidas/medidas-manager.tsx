@@ -63,7 +63,7 @@ export function MedidasManager({ medidas, opciones, busqueda, estado }: MedidasM
 
   const cerrarDialogo = useCallback(() => setDialogo(null), []);
 
-  // Carga el detalle antes de abrir el formulario de edición, porque necesita distribuciones y administradores.
+  // Carga el detalle antes de abrir el formulario de edición, porque necesita distribuciones y archivos.
   async function abrirEdicion(medida: MedidaResumen) {
     const resultado = await obtenerMedidaAction(medida.id);
     if (!resultado.ok) {

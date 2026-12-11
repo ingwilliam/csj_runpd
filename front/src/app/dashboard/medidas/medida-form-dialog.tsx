@@ -23,18 +23,23 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { MedidaDetalle, OpcionesMedidas } from "@/lib/backend/types";
+import type {
+  MedidaDetalle,
+  OpcionDespachoMedida,
+  OpcionesMedidas,
+  TipoSolicitudAdministrador,
+} from "@/lib/backend/types";
 import {
   EXTENSIONES_ARCHIVO_MEDIDA,
   getArchivoValidationError,
   getDistribucionValidationError,
-  getAdministradoresValidationError,
   getFechasValidationError,
   obtenerDespachosDistribucion,
 } from "@/lib/medidas/medida-validation";
 import { buildNombreCompleto } from "@/lib/usuarios/usuario-formato";
 import { actualizarMedidaAction, crearMedidaAction, type MedidaActionState } from "./actions";
 import { Field, FormSection, MensajeError } from "./medida-form-ui";
+import { SolicitudAdministradorDialog } from "./solicitud-administrador-dialog";
 
 const ESTADO_INICIAL: MedidaActionState = { ok: false, message: null };
 const ACCEPT_ARCHIVOS = EXTENSIONES_ARCHIVO_MEDIDA.join(",");
@@ -70,9 +75,9 @@ function nuevaClave(): number {
 }
 
 /**
- * Diálogo para registrar o editar una medida de descongestión con su acuerdo, resolución opcional,
- * distribuciones de procesos y administradores por despacho. Al editar, todo llega precargado y
- * los archivos solo se reemplazan si se elige uno nuevo.
+ * Diálogo para registrar o editar una medida de descongestión con su acuerdo, resolución opcional
+ * y distribuciones de procesos. Al editar, todo llega precargado y los archivos solo se reemplazan
+ * si se elige uno nuevo. Los administradores se derivan del usuario asignado a cada despacho.
  * Se monta al abrirse y se desmonta al cerrarse, así las filas empiezan con los valores correctos cada vez.
  */
 export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialogProps) {
@@ -112,15 +117,44 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
     };
   }
 
-  // Administrador elegido para cada despacho de la distribución (clave: id de despacho).
-  const [usuariosPorDespacho, setUsuariosPorDespacho] = useState<Record<string, string>>(() =>
-    medida
-      ? Object.fromEntries(medida.administradores.map((administrador) => [
-          administrador.despachoId,
-          administrador.usuarioId,
-        ]))
-      : {},
-  );
+  // Combina las opciones actuales con los despachos ya guardados en la medida.
+  function buscarOpcionDespacho(id: string): OpcionDespachoMedida | null {
+    const opcion = opciones.despachos.find((despacho) => despacho.id === id);
+    if (opcion) {
+      return opcion;
+    }
+
+    const actual = buscarDespachoActual(id);
+    if (!actual) {
+      return null;
+    }
+
+    const administrador = medida?.administradores.find(
+      (asignado) => asignado.despachoId === id,
+    );
+
+    return {
+      ...actual,
+      tieneAdministrador: administrador?.activo === true,
+      administrador: administrador
+        ? {
+            id: administrador.usuarioId,
+            primerNombre: administrador.primerNombre,
+            segundoNombre: administrador.segundoNombre,
+            primerApellido: administrador.primerApellido,
+            segundoApellido: administrador.segundoApellido,
+            correoElectronico: administrador.correoElectronico,
+            activo: administrador.activo,
+          }
+        : null,
+    };
+  }
+
+  // Solicitud de creación o cambio de administrador abierta.
+  const [solicitud, setSolicitud] = useState<{
+    despacho: OpcionDespachoMedida;
+    tipo: TipoSolicitudAdministrador;
+  } | null>(null);
 
   // Notifica el resultado; al guardar correctamente se cierra el diálogo.
   useEffect(() => {
@@ -135,19 +169,14 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
     toast.error(estado.message);
   }, [estado, onCerrar]);
 
-  // Los administradores se generan desde los despachos de la distribución, sin repetir despacho.
+  // Los despachos sin administrador activo bloquean el registro de la medida.
   const despachosDistribucion = obtenerDespachosDistribucion(distribuciones);
-  // Los despachos vienen de las opciones; si uno ya no está disponible, se toma de la medida cargada.
-  const despachosAdministrados = despachosDistribucion.flatMap((id) => {
-    const opcion = opciones.despachos.find((despacho) => despacho.id === id);
-    if (opcion) {
-      return [opcion];
-    }
-
-    const actual = buscarDespachoActual(id);
-    return actual ? [actual] : [];
-  });
-  const errorAdministradores = getAdministradoresValidationError(despachosDistribucion, usuariosPorDespacho);
+  const despachosInfo = despachosDistribucion
+    .map(buscarOpcionDespacho)
+    .filter((despacho): despacho is OpcionDespachoMedida => despacho !== null);
+  const despachosSinAdministrador = despachosInfo.filter(
+    (despacho) => !despacho.tieneAdministrador,
+  );
 
   // Calcular las validaciones que bloquean el envío.
   const errorFechas = getFechasValidationError(fechaInicio, fechaFin);
@@ -158,22 +187,23 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
     !isPending
     && fechaInicio !== ""
     && fechaFin !== ""
-    && errorFechas === null
-    && !hayErrorDistribucion
-    && (esEdicion || acuerdo.nombre !== null)
     && acuerdo.error === null
     && resolucion.error === null
-    && errorAdministradores === null;
+    && (esEdicion || acuerdo.nombre !== null || acuerdo.error === null)
+    && !hayErrorDistribucion
+    && errorFechas === null
+    && despachosSinAdministrador.length === 0;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(nuevoEstado) => {
-        if (!nuevoEstado && !isPending) {
-          onCerrar();
-        }
-      }}
-    >
+    <>
+      <Dialog
+        open
+        onOpenChange={(nuevoEstado) => {
+          if (!nuevoEstado && !isPending) {
+            onCerrar();
+          }
+        }}
+      >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <span className="mb-1 flex h-10 w-10 items-center justify-center rounded-xl bg-corporativo-amarillo/30 text-corporativo-azul">
@@ -182,8 +212,8 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
           <DialogTitle>{esEdicion ? "Editar medida" : "Materializar medida"}</DialogTitle>
           <DialogDescription>
             {esEdicion
-              ? "Ajusta los datos del acuerdo, los traslados de procesos y los administradores. Los archivos solo cambian si eliges uno nuevo."
-              : "Registra el acuerdo de descongestión, los traslados de procesos y los administradores de cada despacho."}
+              ? "Ajusta los datos del acuerdo y los traslados de procesos. Los archivos solo cambian si eliges uno nuevo."
+              : "Registra el acuerdo de descongestión y los traslados de procesos entre despachos."}
           </DialogDescription>
         </DialogHeader>
 
@@ -422,72 +452,71 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
           </FormSection>
 
           <FormSection titulo="Administradores por despacho">
-            {despachosAdministrados.length === 0 && (
+            {despachosInfo.length === 0 ? (
               <p className="text-sm text-slate-500">
-                Selecciona los despachos de la distribución para asignar sus administradores.
+                Selecciona los despachos de la distribución para consultar sus administradores.
               </p>
-            )}
-            {despachosAdministrados.map((despacho, indice) => {
-              const usuarioElegido = usuariosPorDespacho[despacho.id] ?? "";
-              const administradorActual = medida?.administradores.find(
-                (administrador) => administrador.despachoId === despacho.id,
-              );
-              const usuarioActualFueraDeLista =
-                usuarioElegido !== ""
-                && !opciones.usuarios.some((usuario) => usuario.id === usuarioElegido);
-              // Un administrador ya elegido en otro despacho no se ofrece de nuevo.
-              const usuariosDisponibles = opciones.usuarios.filter(
-                (usuario) =>
-                  usuario.id === usuarioElegido
-                  || !Object.values(usuariosPorDespacho).includes(usuario.id),
-              );
+            ) : (
+              <ul className="space-y-2">
+                {despachosInfo.map((despacho) => {
+                  const administrador = despacho.administrador;
+                  const activo = administrador?.activo === true;
 
-              return (
-                <div key={despacho.id} className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 sm:items-end">
-                  <Field label="Despacho" htmlFor={`medida-administrador-usuario-${indice}`}>
-                    <p className="flex h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">
-                      {`${despacho.codigo} - ${despacho.nombre}`}
-                    </p>
-                    <input type="hidden" name={`Administradores[${indice}].DespachoId`} value={despacho.id} />
-                  </Field>
-                  <Field label="Administrador del despacho" htmlFor={`medida-administrador-usuario-${indice}`} required>
-                    <SelectField
-                      id={`medida-administrador-usuario-${indice}`}
-                      name={`Administradores[${indice}].UsuarioId`}
-                      value={usuarioElegido}
-                      onChange={(evento) =>
-                        setUsuariosPorDespacho((actuales) => ({
-                          ...actuales,
-                          [despacho.id]: evento.target.value,
-                        }))
-                      }
-                      required
-                      disabled={isPending}
-                    >
-                      <option value="" disabled>
-                        {opciones.usuarios.length === 0
-                          ? "No hay administradores de despacho en el consejo"
-                          : usuariosDisponibles.length === 0
-                            ? "No hay más administradores disponibles en el consejo"
-                            : "Seleccione un usuario..."}
-                      </option>
-                      {usuarioActualFueraDeLista && administradorActual && (
-                        <option value={usuarioElegido}>
-                          {`${buildNombreCompleto(administradorActual)} (${administradorActual.correoElectronico})`}
-                        </option>
+                  return (
+                    <li
+                      key={despacho.id}
+                      className={cn(
+                        "rounded-xl border px-3 py-2.5",
+                        activo
+                          ? "border-slate-200 bg-white"
+                          : "border-amber-200 bg-amber-50",
                       )}
-                      {usuariosDisponibles.map((usuario) => (
-                        <option key={usuario.id} value={usuario.id}>
-                          {`${buildNombreCompleto(usuario)} (${usuario.correoElectronico})`}
-                        </option>
-                      ))}
-                    </SelectField>
-                  </Field>
-                </div>
-              );
-            })}
-            {errorAdministradores && despachosAdministrados.length > 0 && (
-              <MensajeError>{errorAdministradores}</MensajeError>
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-medium text-slate-800">
+                            {`${despacho.codigo} - ${despacho.nombre}`}
+                          </p>
+                          <p className="text-sm text-slate-600">
+                            <span className="font-medium">Administrador actual:</span>{" "}
+                            {administrador
+                              ? `${buildNombreCompleto(administrador)} (${administrador.correoElectronico})${activo ? "" : " - Inactivo"}`
+                              : "Sin administrador"}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {!activo && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSolicitud({ despacho, tipo: "Creacion" })}
+                            >
+                              Solicitar administrador
+                            </Button>
+                          )}
+                          {administrador && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setSolicitud({ despacho, tipo: "Cambio" })}
+                            >
+                              Solicitar cambio
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {despachosSinAdministrador.length > 0 && (
+              <p className="text-sm text-amber-800">
+                No se puede guardar la medida mientras los despachos sin administrador activo no se resuelvan.
+              </p>
             )}
           </FormSection>
 
@@ -517,7 +546,16 @@ export function MedidaFormDialog({ opciones, medida, onCerrar }: MedidaFormDialo
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+
+      {solicitud && (
+        <SolicitudAdministradorDialog
+          despacho={solicitud.despacho}
+          tipo={solicitud.tipo}
+          onCerrar={() => setSolicitud(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -545,7 +583,9 @@ function OpcionesDespacho({
       )}
       {disponibles.map((despacho) => (
         <option key={despacho.id} value={despacho.id}>
-          {`${despacho.codigo} - ${despacho.nombre}`}
+          {despacho.tieneAdministrador
+            ? `${despacho.codigo} - ${despacho.nombre}`
+            : `${despacho.codigo} - ${despacho.nombre} (sin administrador)`}
         </option>
       ))}
     </>

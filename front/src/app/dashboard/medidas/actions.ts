@@ -8,17 +8,23 @@ import {
   BackendError,
   createMedidaInBackend,
   getMedidaInBackend,
+  solicitarAdministradorDespachoInBackend,
   updateMedidaInBackend,
 } from "@/lib/backend/client";
-import type { MedidaDetalle } from "@/lib/backend/types";
+import type {
+  MedidaDetalle,
+  NuevoAdministradorSolicitud,
+  SolicitudAdministradorRequest,
+  TipoSolicitudAdministrador,
+} from "@/lib/backend/types";
 import { ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL } from "@/lib/auth/modules";
 import { getSession } from "@/lib/auth/session-claims";
 import { esIdentificadorValido } from "@/lib/despachos/despacho-validation";
 import {
-  getAdministradoresValidationError,
   getArchivoValidationError,
   getDistribucionValidationError,
   getFechasValidationError,
+  getSolicitudAdministradorValidationError,
 } from "@/lib/medidas/medida-validation";
 
 const MEDIDAS_PATH = "/dashboard/medidas";
@@ -31,7 +37,7 @@ export type MedidaActionState = {
 };
 
 /**
- * Registra una medida con los datos, archivos, distribuciones y administradores del formulario.
+ * Registra una medida con los datos, archivos y distribuciones del formulario.
  * Solo el Administrador del Consejo Seccional puede registrarla; el backend asigna el consejo.
  * @param _estadoPrevio Estado anterior que exige `useActionState`; no se usa.
  * @param formData Campos y archivos enviados por el formulario.
@@ -105,35 +111,7 @@ function getMedidaValidationError(formData: FormData, acuerdoObligatorio: boolea
     return distribucionError;
   }
 
-  return getAdministradoresValidationError(
-    leerValores(formData, /^Distribuciones\[\d+\]\.(DespachoOrigenId|DespachoDestinoId)$/),
-    leerUsuariosPorDespacho(formData),
-  );
-}
-
-// Relaciona cada despacho administrado con su usuario, usando los índices "Administradores[i]".
-function leerUsuariosPorDespacho(formData: FormData): Record<string, string> {
-  const usuariosPorDespacho: Record<string, string> = {};
-  for (const [nombre, valor] of formData.entries()) {
-    const coincidencia = /^Administradores\[(\d+)\]\.UsuarioId$/.exec(nombre);
-    if (!coincidencia || typeof valor !== "string") {
-      continue;
-    }
-    const despachoId = String(formData.get(`Administradores[${coincidencia[1]}].DespachoId`) ?? "");
-    usuariosPorDespacho[despachoId] = valor;
-  }
-  return usuariosPorDespacho;
-}
-
-// Devuelve los valores de texto cuyo nombre de campo cumple el patrón, sin los vacíos.
-function leerValores(formData: FormData, patron: RegExp): string[] {
-  const valores: string[] = [];
-  for (const [nombre, valor] of formData.entries()) {
-    if (typeof valor === "string" && valor !== "" && patron.test(nombre)) {
-      valores.push(valor);
-    }
-  }
-  return valores;
+  return null;
 }
 
 // Compara el origen y el destino de cada fila "Distribuciones[i]" del formulario.
@@ -205,7 +183,7 @@ export type MedidaDetalleActionResult =
   | { ok: false; message: string };
 
 /**
- * Actualiza una medida con los datos, los archivos opcionales, las distribuciones y los administradores del formulario.
+ * Actualiza una medida con los datos, los archivos opcionales y las distribuciones del formulario.
  * @param _estadoPrevio Estado anterior que exige `useActionState`; no se usa.
  * @param formData Identificador y datos completos de la medida.
  * @returns Resultado para la interfaz.
@@ -294,6 +272,59 @@ export async function notificarMedidaAction(
 }
 
 /**
+ * Solicita a los administradores del sistema crear o cambiar el Administrador del Despacho.
+ * Solo el Administrador del Consejo Seccional puede enviar la solicitud.
+ * @param _estadoPrevio Estado anterior que exige `useActionState`; no se usa.
+ * @param formData Despacho, tipo y datos propuestos del nuevo administrador.
+ * @returns Resultado para la interfaz.
+ */
+export async function solicitarAdministradorDespachoAction(
+  _estadoPrevio: MedidaActionState,
+  formData: FormData,
+): Promise<MedidaActionState> {
+  const session = await getSesionConsejo();
+  const despachoId = leerTexto(formData, "despachoId");
+  const tipo = leerTexto(formData, "tipo");
+
+  if (!esIdentificadorValido(despachoId)) {
+    return { ok: false, message: "El despacho seleccionado no es válido." };
+  }
+  if (tipo !== "Creacion" && tipo !== "Cambio") {
+    return { ok: false, message: "El tipo de solicitud no es válido." };
+  }
+
+  const nuevoAdministrador: NuevoAdministradorSolicitud = {
+    primerNombre: leerTexto(formData, "primerNombre"),
+    segundoNombre: leerTextoOpcional(formData, "segundoNombre"),
+    primerApellido: leerTexto(formData, "primerApellido"),
+    segundoApellido: leerTextoOpcional(formData, "segundoApellido"),
+    correoElectronico: leerTexto(formData, "correoElectronico"),
+  };
+
+  const validationError = getSolicitudAdministradorValidationError(nuevoAdministrador);
+  if (validationError) {
+    return { ok: false, message: validationError };
+  }
+
+  const datos: SolicitudAdministradorRequest = {
+    despachoId,
+    tipo: tipo as TipoSolicitudAdministrador,
+    nuevoAdministrador,
+  };
+
+  try {
+    await solicitarAdministradorDespachoInBackend(session.token, datos);
+  } catch (error) {
+    return manejarErrorAccion(error);
+  }
+
+  return {
+    ok: true,
+    message: "La solicitud se envió a los administradores del sistema.",
+  };
+}
+
+/**
  * Consulta el detalle de una medida para mostrarlo en el diálogo.
  * @param id Identificador de la medida.
  * @returns El detalle o un mensaje de error.
@@ -337,6 +368,16 @@ async function getSesionConsulta() {
     redirect("/login");
   }
   return session;
+}
+
+/** Lee un campo de texto del formulario y lo recorta. */
+function leerTexto(formData: FormData, nombre: string): string {
+  return String(formData.get(nombre) ?? "").trim();
+}
+
+/** Lee un campo opcional: devuelve null si está vacío. */
+function leerTextoOpcional(formData: FormData, nombre: string): string | null {
+  return leerTexto(formData, nombre) || null;
 }
 
 

@@ -2,6 +2,7 @@ import type {
   ActualizarDespachoRequest,
   ActualizarPerfilRequest,
   ActualizarProcesoRequest,
+  ActualizarRolesRequest,
   ActualizarUsuarioRequest,
   CambiarContrasenaRequest,
   CatalogosProcesos,
@@ -12,6 +13,7 @@ import type {
   CrearUsuarioRequest,
   Departamento,
   Despacho,
+  DespachoOpcion,
   DespachosPaginados,
   DespachoProceso,
   Distrito,
@@ -37,6 +39,7 @@ import type {
   RecuperarContrasenaRequest,
   ResolverTerritorioResponse,
   Rol,
+  SolicitudAdministradorRequest,
   SubEspecialidad,
   Usuario,
   UsuariosPaginados,
@@ -196,21 +199,21 @@ export async function updateUsuarioInBackend(
 }
 
 /**
- * Reemplaza los roles activos asignados a un usuario.
+ * Reemplaza los roles activos asignados a un usuario y, si se envían, su consejo y despacho.
  * @param accessToken Token de la sesión, enviado como Bearer.
  * @param id Identificador del usuario.
- * @param roles Identificadores de los roles que tendrá el usuario.
+ * @param datos Roles, consejo y despacho finales del usuario.
  * @returns El usuario actualizado.
- * @throws {BackendError} Si el usuario no existe o algún rol no es válido.
+ * @throws {BackendError} Si el usuario no existe o algún rol, consejo o despacho no es válido.
  */
 export async function updateUsuarioRolesInBackend(
   accessToken: string,
   id: string,
-  roles: string[],
+  datos: ActualizarRolesRequest,
 ): Promise<Usuario> {
   const response = await requestUsuarios(accessToken, `/${encodeURIComponent(id)}/roles`, {
     method: "PUT",
-    body: JSON.stringify({ roles }),
+    body: JSON.stringify(datos),
   });
   return (await response.json()) as Usuario;
 }
@@ -287,6 +290,28 @@ export async function listDespachosInBackend(
 
   const response = await requestDespachos(accessToken, `?${query.toString()}`);
   return (await response.json()) as DespachosPaginados;
+}
+
+/**
+ * Obtiene los despachos activos de un consejo seccional para poblarlos en un selector.
+ * Omite los despachos que ya tienen administrador, salvo el del usuario que se edita.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param consejoSeccionalId Identificador del consejo seccional.
+ * @param usuarioId Usuario que se edita; su despacho actual se conserva en la lista.
+ * @returns Los despachos disponibles del consejo, ordenados por código.
+ * @throws {BackendError} Si el backend responde con un error HTTP.
+ */
+export async function listDespachosOpcionesInBackend(
+  accessToken: string,
+  consejoSeccionalId: string,
+  usuarioId?: string,
+): Promise<DespachoOpcion[]> {
+  const query = new URLSearchParams({ consejoSeccionalId });
+  if (usuarioId) {
+    query.set("usuarioId", usuarioId);
+  }
+  const response = await requestDespachos(accessToken, `/opciones?${query.toString()}`);
+  return (await response.json()) as DespachoOpcion[];
 }
 
 /**
@@ -781,7 +806,7 @@ export async function listOpcionesMedidasInBackend(accessToken: string): Promise
 }
 
 /**
- * Registra una medida con sus archivos, distribuciones y administradores. Se envía como multipart/form-data.
+ * Registra una medida con sus archivos y distribuciones. Se envía como multipart/form-data.
  * @param accessToken Token de la sesión, enviado como Bearer.
  * @param formulario Campos y archivos de la medida, con los nombres que espera el backend.
  * @throws {BackendError} Si el backend rechaza los datos (400), la medida ya existe (409) u otro error HTTP.
@@ -805,6 +830,23 @@ export async function createMedidaInBackend(accessToken: string, formulario: For
       }),
     );
   }
+}
+
+/**
+ * Solicita a los administradores del sistema crear o cambiar el Administrador del Despacho.
+ * @param accessToken Token de la sesión, enviado como Bearer.
+ * @param datos Despacho, tipo de solicitud y datos propuestos del nuevo administrador.
+ * @throws {BackendError} Si el despacho no es válido, ya tiene administrador, la solicitud no aplica
+ * o no se pudo enviar el correo.
+ */
+export async function solicitarAdministradorDespachoInBackend(
+  accessToken: string,
+  datos: SolicitudAdministradorRequest,
+): Promise<void> {
+  await requestMedidas(accessToken, "/solicitud-administrador-despacho", {
+    method: "POST",
+    body: JSON.stringify(datos),
+  });
 }
 
 /** Obtiene el catálogo de consejos seccionales, incluidos los inactivos. */

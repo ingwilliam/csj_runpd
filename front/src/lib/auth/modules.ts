@@ -4,7 +4,7 @@ export const ROLE_ADMINISTRADOR_DEL_SISTEMA = "Administrador del sistema";
 /** Rol que administra un consejo seccional; exige un consejo asignado al usuario. */
 export const ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL = "Administrador del Consejo Seccional";
 
-/** Rol que administra un despacho; puede tener un consejo seccional asignado de forma opcional. */
+/** Rol que administra un despacho; exige un consejo seccional y un despacho asignados. */
 export const ROLE_ADMINISTRADOR_DEL_DESPACHO = "Administrador del Despacho";
 
 /** Rol que administra la UDAE y único autorizado a escribir despachos. */

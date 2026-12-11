@@ -59,7 +59,9 @@ export function MedidaDetailDialog({
             <Scale className="h-5 w-5" />
           </span>
           <DialogTitle>Detalle de la medida</DialogTitle>
-          <DialogDescription>Consulta el acuerdo, los traslados de procesos y los administradores.</DialogDescription>
+          <DialogDescription>
+            Consulta el acuerdo, los traslados de procesos y los administradores actuales derivados del usuario de cada despacho.
+          </DialogDescription>
         </DialogHeader>
 
         {resultado === null && (
@@ -173,19 +175,31 @@ function DetalleMedida({ medida }: { medida: MedidaDetalle }) {
         </ul>
       </FormSection>
 
-      <FormSection titulo="Administradores por despacho">
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-          {medida.administradores.map((administrador) => (
-            <li key={administrador.despachoCodigo} className="grid gap-1 p-3 text-sm sm:grid-cols-2">
-              <span className="text-slate-700">
-                {administrador.despachoCodigo} - {administrador.despachoNombre}
-              </span>
-              <span className="text-slate-700">
-                {buildNombreCompleto(administrador)} ({administrador.correoElectronico})
-              </span>
-            </li>
-          ))}
-        </ul>
+      <FormSection titulo="Administradores actuales por despacho">
+        <p className="text-xs text-slate-500">
+          El administrador se toma del usuario asignado a cada despacho. Esta información es de solo lectura.
+        </p>
+        {medida.administradores.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-500">
+            No hay administradores asignados a los despachos de esta medida.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {medida.administradores.map((administrador) => (
+              <li key={administrador.despachoCodigo} className="grid gap-1 p-3 text-sm sm:grid-cols-2">
+                <span className="text-slate-700">
+                  {administrador.despachoCodigo} - {administrador.despachoNombre}
+                </span>
+                <span className="text-slate-700">
+                  {buildNombreCompleto(administrador)} ({administrador.correoElectronico})
+                  {!administrador.activo && (
+                    <span className="ml-1 font-medium text-amber-700">- Inactivo</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </FormSection>
     </div>
   );

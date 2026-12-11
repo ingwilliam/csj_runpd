@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { cn } from "cn";
 import { LoaderCircle, Pencil, Save, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +16,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { ConsejoSeccional, Rol, Usuario } from "@/lib/backend/types";
 import {
   ROLE_ADMINISTRADOR_DEL_CONSEJO_SECCIONAL,
@@ -29,6 +28,8 @@ import {
   crearUsuarioAction,
   type UsuarioActionState,
 } from "./actions";
+import { Field } from "./user-form-field";
+import { UserScopeFields } from "./user-scope-fields";
 
 const ESTADO_INICIAL: UsuarioActionState = { ok: false, message: null };
 
@@ -88,12 +89,19 @@ export function UserFormDialog({
     (rol) => rol.nombre === ROLE_ADMINISTRADOR_DEL_DESPACHO,
   );
 
-  // Siguen a los checkboxes de los roles con consejo. El consejo es obligatorio solo con el rol de consejo seccional.
+  // Siguen a los checkboxes de los roles con consejo. El consejo es obligatorio con ambos roles;
+  // el despacho solo con Administrador del Despacho.
   const [tieneRolConsejo, setTieneRolConsejo] = useState(
     rolConsejo ? rolesAsignados.has(rolConsejo.id) : false,
   );
   const [tieneRolDespacho, setTieneRolDespacho] = useState(
     rolDespacho ? rolesAsignados.has(rolDespacho.id) : false,
+  );
+  const [consejoSeleccionado, setConsejoSeleccionado] = useState(
+    usuario?.consejoSeccionalId ?? "",
+  );
+  const [despachoSeleccionado, setDespachoSeleccionado] = useState(
+    usuario?.despachoId ?? "",
   );
   const muestraConsejo = tieneRolConsejo || tieneRolDespacho;
 
@@ -239,7 +247,12 @@ export function UserFormDialog({
                             rol.id === rolConsejo?.id
                               ? (checked) => setTieneRolConsejo(checked === true)
                               : rol.id === rolDespacho?.id
-                                ? (checked) => setTieneRolDespacho(checked === true)
+                                ? (checked) => {
+                                    setTieneRolDespacho(checked === true);
+                                    if (checked !== true) {
+                                      setDespachoSeleccionado("");
+                                    }
+                                  }
                                 : undefined
                           }
                           className="mt-0.5"
@@ -269,32 +282,18 @@ export function UserFormDialog({
           </fieldset>
 
           {muestraConsejo && (
-            <Field
-              label="Consejo seccional"
-              htmlFor="usuario-consejoSeccionalId"
-              required
-              hint="Obligatorio para los administradores del Consejo Seccional y del Despacho."
-            >
-              <select
-                id="usuario-consejoSeccionalId"
-                name="consejoSeccionalId"
-                defaultValue={usuario?.consejoSeccionalId ?? ""}
-                required
-                disabled={isPending}
-                className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-              >
-                <option value="" disabled>
-                  {consejos.length === 0
-                    ? "No hay consejos seccionales activos"
-                    : "Seleccione un consejo..."}
-                </option>
-                {consejos.map((consejo) => (
-                  <option key={consejo.id} value={consejo.id}>
-                    {consejo.nombre}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <UserScopeFields
+              abierto={open}
+              consejos={consejos}
+              consejoSeccionalId={consejoSeleccionado}
+              despachoId={despachoSeleccionado}
+              usuarioId={usuario?.id}
+              necesitaConsejo={muestraConsejo}
+              necesitaDespacho={tieneRolDespacho}
+              disabled={isPending}
+              onConsejoChange={setConsejoSeleccionado}
+              onDespachoChange={setDespachoSeleccionado}
+            />
           )}
 
           {estado.message && !estado.ok && (
@@ -324,31 +323,5 @@ export function UserFormDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Etiqueta, control y texto de ayuda de un campo del formulario. */
-function Field({
-  label,
-  htmlFor,
-  required = false,
-  hint,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  required?: boolean;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={htmlFor}>
-        {label}
-        {required && <span className="text-red-500"> *</span>}
-      </Label>
-      {children}
-      {hint && <p className="text-xs text-slate-500">{hint}</p>}
-    </div>
   );
 }

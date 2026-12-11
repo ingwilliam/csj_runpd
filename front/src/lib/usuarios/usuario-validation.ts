@@ -30,7 +30,8 @@ export function getCrearUsuarioValidationError(datos: CrearUsuarioRequest): stri
 
   return (
     getUsuarioRolesValidationError(datos.roles ?? []) ??
-    getConsejoSeccionalValidationError(datos.consejoSeccionalId)
+    getConsejoSeccionalValidationError(datos.consejoSeccionalId) ??
+    getDespachoValidationError(datos.despachoId)
   );
 }
 
@@ -46,7 +47,8 @@ export function getActualizarUsuarioValidationError(
   return (
     datosError ??
     getUsuarioRolesValidationError(datos.roles ?? []) ??
-    getConsejoSeccionalValidationError(datos.consejoSeccionalId)
+    getConsejoSeccionalValidationError(datos.consejoSeccionalId) ??
+    getDespachoValidationError(datos.despachoId)
   );
 }
 
@@ -116,6 +118,21 @@ export function getConsejoSeccionalValidationError(
 ): string | null {
   if (consejoSeccionalId && !GUID_PATTERN.test(consejoSeccionalId)) {
     return "El consejo seccional seleccionado no es válido.";
+  }
+  return null;
+}
+
+/**
+ * Valida el identificador del despacho. La obligatoriedad según el rol la revisa la acción,
+ * porque depende del catálogo de roles.
+ * @param despachoId Identificador enviado, o null/vacío si no hay despacho.
+ * @returns Mensaje de error en español, o null si es válido.
+ */
+export function getDespachoValidationError(
+  despachoId: string | null | undefined,
+): string | null {
+  if (despachoId && !GUID_PATTERN.test(despachoId)) {
+    return "El despacho seleccionado no es válido.";
   }
   return null;
 }

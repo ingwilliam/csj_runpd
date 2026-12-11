@@ -72,25 +72,53 @@ export function obtenerDespachosDistribucion(
   return [...new Set(despachos.filter((id) => id !== ""))];
 }
 
-/**
- * Valida la asignación de administradores: cada despacho de la distribución debe tener un administrador
- * y un mismo usuario no puede administrar dos despachos distintos de la medida.
- * Las filas se generan desde la distribución, por lo que no pueden existir despachos ajenos.
- * @param despachosDistribucion Despachos únicos que aparecen como origen o destino.
- * @param usuariosPorDespacho Usuario elegido para cada despacho (clave: id de despacho).
- * @returns Mensaje de error en español, o null si la asignación es válida.
- */
-export function getAdministradoresValidationError(
-  despachosDistribucion: string[],
-  usuariosPorDespacho: Record<string, string>,
-): string | null {
-  const usuarios = despachosDistribucion.map((despachoId) => usuariosPorDespacho[despachoId] ?? "");
+const MAX_NOMBRE_SOLICITUD = 100;
+const MAX_CORREO_SOLICITUD = 254;
+const CORREO_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  if (usuarios.some((usuarioId) => usuarioId === "")) {
-    return "Cada despacho de la distribución debe tener un administrador.";
+/** Datos personales que se proponen para el nuevo administrador de un despacho. */
+export type DatosNuevoAdministradorSolicitud = {
+  primerNombre: string;
+  segundoNombre: string | null;
+  primerApellido: string;
+  segundoApellido: string | null;
+  correoElectronico: string;
+};
+
+/**
+ * Valida los datos personales de una solicitud de administrador de despacho.
+ * @param datos Nombres, apellidos y correo propuestos.
+ * @returns Mensaje de error en español, o null si son válidos.
+ */
+export function getSolicitudAdministradorValidationError(
+  datos: DatosNuevoAdministradorSolicitud,
+): string | null {
+  const nombres = [
+    { valor: datos.primerNombre, etiqueta: "primer nombre", obligatorio: true },
+    { valor: datos.segundoNombre ?? "", etiqueta: "segundo nombre", obligatorio: false },
+    { valor: datos.primerApellido, etiqueta: "primer apellido", obligatorio: true },
+    { valor: datos.segundoApellido ?? "", etiqueta: "segundo apellido", obligatorio: false },
+  ];
+
+  for (const nombre of nombres) {
+    if (nombre.obligatorio && !nombre.valor.trim()) {
+      return `El ${nombre.etiqueta} es obligatorio.`;
+    }
+    if (nombre.valor.length > MAX_NOMBRE_SOLICITUD) {
+      return `El ${nombre.etiqueta} no puede superar ${MAX_NOMBRE_SOLICITUD} caracteres.`;
+    }
   }
-  if (new Set(usuarios).size !== usuarios.length) {
-    return "Un mismo administrador no puede asignarse a dos despachos de la medida.";
+
+  const correo = datos.correoElectronico.trim();
+  if (!correo) {
+    return "El correo electrónico es obligatorio.";
   }
+  if (correo.length > MAX_CORREO_SOLICITUD) {
+    return `El correo electrónico no puede superar ${MAX_CORREO_SOLICITUD} caracteres.`;
+  }
+  if (!CORREO_PATTERN.test(correo)) {
+    return "El correo electrónico no tiene un formato válido.";
+  }
+
   return null;
 }

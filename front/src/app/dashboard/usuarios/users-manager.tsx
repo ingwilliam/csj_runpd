@@ -219,6 +219,7 @@ export function UsersManager({
             }
           }}
           roles={roles}
+          consejos={consejos}
           usuario={dialogo.usuario}
           usuarioActualId={usuarioActualId}
           onCompleted={cerrarDialogo}
