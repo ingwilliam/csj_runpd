@@ -114,6 +114,45 @@ public sealed class DespachosService
     }
 
     /// <summary>
+    /// Obtiene los despachos activos de un consejo seccional, para poblar un selector.
+    /// Los despachos pertenecen al consejo a través de su municipio y se excluyen los que
+    /// ya tienen administrador, salvo el del usuario que se está editando.
+    /// </summary>
+    /// <param name="consejoSeccionalId">Identificador del consejo seccional.</param>
+    /// <param name="usuarioId">Usuario que se edita; su despacho actual se conserva en la lista.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>Los despachos activos disponibles del consejo, ordenados por código.</returns>
+    public async Task<IReadOnlyList<Despacho>> ObtenerOpcionesPorConsejoAsync(
+        Guid consejoSeccionalId,
+        Guid? usuarioId,
+        CancellationToken tokenCancelacion)
+    {
+        // Los despachos con administrador no se ofrecen, salvo que sea el usuario que se edita.
+        var despachosOcupados = _contexto.Usuarios
+            .AsNoTracking()
+            .Where(usuario => usuario.DespachoId != null);
+
+        if (usuarioId is not null)
+        {
+            despachosOcupados = despachosOcupados.Where(
+                usuario => usuario.Id != usuarioId.Value);
+        }
+
+        var idsOcupados = despachosOcupados.Select(usuario => usuario.DespachoId!.Value);
+
+        return await (
+            from despacho in _contexto.Despachos.AsNoTracking()
+            join municipio in _contexto.MaestraMunicipios.AsNoTracking()
+                on despacho.MunicipioId equals municipio.Id
+            where despacho.Activo
+                && municipio.ConsejoSeccionalId == consejoSeccionalId
+                && !idsOcupados.Contains(despacho.Id)
+            orderby despacho.Codigo
+            select despacho)
+            .ToListAsync(tokenCancelacion);
+    }
+
+    /// <summary>
     /// Crea un despacho después de validar sus relaciones.
     /// </summary>
     /// <param name="solicitud">Datos del despacho a crear.</param>

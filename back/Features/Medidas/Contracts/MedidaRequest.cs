@@ -4,7 +4,7 @@ namespace Runpd.Api.Features.Medidas.Contracts;
 
 /// <summary>
 /// Representa los datos de una medida de descongestión enviados como <c>multipart/form-data</c>,
-/// junto con sus archivos, distribuciones de procesos y administradores por despacho.
+/// junto con sus archivos y distribuciones de procesos.
 /// </summary>
 public class MedidaRequest
 {
@@ -66,10 +66,4 @@ public class MedidaRequest
     /// </summary>
     [MinLength(1, ErrorMessage = "Debes registrar al menos una distribución de procesos.")]
     public List<MedidaDistribucionRequest> Distribuciones { get; init; } = [];
-
-    /// <summary>
-    /// Obtiene o establece los administradores asignados a cada despacho de la medida.
-    /// </summary>
-    [MinLength(1, ErrorMessage = "Debes registrar al menos un administrador de despacho.")]
-    public List<MedidaAdministradorRequest> Administradores { get; init; } = [];
 }

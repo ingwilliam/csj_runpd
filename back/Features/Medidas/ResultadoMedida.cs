@@ -31,11 +31,14 @@ public enum EstadoOperacionMedida
     /// <summary>Ya existe una medida con el mismo número y año de acuerdo en el consejo seccional.</summary>
     AcuerdoDuplicado,
 
-    /// <summary>Una ruta de distribución o un despacho administrado está repetido dentro de la medida.</summary>
+    /// <summary>Una ruta de distribución está repetida dentro de la medida.</summary>
     RegistroDuplicado,
 
-    /// <summary>Los administradores no corresponden a los despachos de la distribución: cada uno debe tener exactamente un administrador y solo pueden asignarse despachos de la distribución.</summary>
-    AdministradoresInvalidos,
+    /// <summary>Algún despacho de la distribución no tiene un administrador activo asignado.</summary>
+    DespachoSinAdministrador,
+
+    /// <summary>La medida no puede notificarse porque algún despacho no tiene administrador activo o correo.</summary>
+    AdministradorNoDisponible,
 
     /// <summary>La medida no existe o no pertenece al consejo seccional del usuario.</summary>
     NoEncontrada,
@@ -46,7 +49,7 @@ public enum EstadoOperacionMedida
     /// <summary>La medida ya fue notificada y no se puede notificar nuevamente.</summary>
     MedidaNotificada,
 
-    /// <summary>La medida tiene procesos registrados y el plan de distribución o sus administradores no se pueden cambiar.</summary>
+    /// <summary>La medida tiene procesos registrados y el plan de distribución no se puede cambiar.</summary>
     MedidaConProcesos
 }
 

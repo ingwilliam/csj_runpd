@@ -38,7 +38,27 @@ public enum EstadoActualizarUsuario
     /// <summary>
     /// El consejo seccional indicado no existe o está inactivo.
     /// </summary>
-    ConsejoInvalido
+    ConsejoInvalido,
+
+    /// <summary>
+    /// El usuario tendría el rol de Administrador del Despacho y no tiene despacho.
+    /// </summary>
+    DespachoRequerido,
+
+    /// <summary>
+    /// El despacho indicado no existe, está inactivo o no pertenece al consejo seccional.
+    /// </summary>
+    DespachoInvalido,
+
+    /// <summary>
+    /// El despacho ya está asignado a otro administrador.
+    /// </summary>
+    DespachoOcupado,
+
+    /// <summary>
+    /// Otra restricción de unicidad impidió guardar el usuario.
+    /// </summary>
+    ConflictoDatos
 }
 
 /// <summary>

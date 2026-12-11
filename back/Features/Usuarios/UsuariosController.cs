@@ -101,6 +101,14 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
             EstadoCrearUsuario.ConsejoInvalido => BadRequest(
                 new { mensaje = "El consejo seccional no existe o está inactivo." }),
+            EstadoCrearUsuario.DespachoRequerido => BadRequest(
+                new { mensaje = "El administrador del Despacho debe tener un despacho asignado." }),
+            EstadoCrearUsuario.DespachoInvalido => BadRequest(
+                new { mensaje = "El despacho no existe, está inactivo o no pertenece al consejo seccional." }),
+            EstadoCrearUsuario.DespachoOcupado => Conflict(
+                new { mensaje = "El despacho seleccionado ya tiene un administrador asignado." }),
+            EstadoCrearUsuario.ConflictoDatos => Conflict(
+                new { mensaje = "No se pudo crear el usuario porque uno de sus datos únicos ya está registrado." }),
             _ => throw new InvalidOperationException(
                 $"Estado de creación de usuario no controlado: {resultado.Estado}.")
         };
@@ -141,6 +149,14 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
             EstadoActualizarUsuario.ConsejoInvalido => BadRequest(
                 new { mensaje = "El consejo seccional no existe o está inactivo." }),
+            EstadoActualizarUsuario.DespachoRequerido => BadRequest(
+                new { mensaje = "El administrador del Despacho debe tener un despacho asignado." }),
+            EstadoActualizarUsuario.DespachoInvalido => BadRequest(
+                new { mensaje = "El despacho no existe, está inactivo o no pertenece al consejo seccional." }),
+            EstadoActualizarUsuario.DespachoOcupado => Conflict(
+                new { mensaje = "El despacho seleccionado ya tiene un administrador asignado." }),
+            EstadoActualizarUsuario.ConflictoDatos => Conflict(
+                new { mensaje = "No se pudo actualizar el usuario porque uno de sus datos únicos ya está registrado." }),
             _ => throw new InvalidOperationException(
                 $"Estado de actualización de usuario no controlado: {resultado.Estado}.")
         };
@@ -200,6 +216,8 @@ public sealed class UsuariosController : ControllerBase
         var resultado = await _servicio.ActualizarRolesAsync(
             id,
             solicitud.Roles,
+            solicitud.ConsejoSeccionalId,
+            solicitud.DespachoId,
             tokenCancelacion);
 
         return resultado.Estado switch
@@ -215,6 +233,14 @@ public sealed class UsuariosController : ControllerBase
                 new { mensaje = "El administrador del Consejo Seccional debe tener un consejo seccional asignado." }),
             EstadoCambiarRoles.ConsejoInvalido => BadRequest(
                 new { mensaje = "El consejo seccional no existe o está inactivo." }),
+            EstadoCambiarRoles.DespachoRequerido => BadRequest(
+                new { mensaje = "El administrador del Despacho debe tener un despacho asignado." }),
+            EstadoCambiarRoles.DespachoInvalido => BadRequest(
+                new { mensaje = "El despacho no existe, está inactivo o no pertenece al consejo seccional." }),
+            EstadoCambiarRoles.DespachoOcupado => Conflict(
+                new { mensaje = "El despacho seleccionado ya tiene un administrador asignado." }),
+            EstadoCambiarRoles.ConflictoDatos => Conflict(
+                new { mensaje = "No se pudieron actualizar los roles porque uno de los datos únicos ya está registrado." }),
             _ => throw new InvalidOperationException(
                 $"Estado de cambio de roles no controlado: {resultado.Estado}.")
         };
@@ -240,6 +266,8 @@ public sealed class UsuariosController : ControllerBase
             usuario.FechaCreacionUtc,
             roles,
             usuario.ConsejoSeccionalId,
-            usuario.ConsejoSeccional?.Nombre);
+            usuario.ConsejoSeccional?.Nombre,
+            usuario.DespachoId,
+            usuario.Despacho?.Nombre);
     }
 }

@@ -1,111 +1,62 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Procesos recibidos por medida de descongestión — RUNPD</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-</head>
-<body style="margin: 0; padding: 0; background-color: #f4f6f8; font-family: 'Inter', Arial, sans-serif; color: #334155;">
+<h1 style="margin: 0 0 15px 0; font-size: 20px; font-weight: 700; color: #0f172a;">
+    📥 Procesos recibidos por medida de descongestión
+</h1>
+<p style="margin: 0 0 25px 0; font-size: 14px; line-height: 1.6; color: #475569;">
+    Cordial saludo, <strong style="color: #0f172a;">{{NOMBRE_ADMIN_DESTINO}}</strong>,
+    administrador(a) del despacho
+    <strong style="color: #0f172a;">{{NOMBRE_DESPACHO_DESTINO}}</strong>
+    (Código:
+    <span style="font-family: monospace; font-weight: 700; color: #1e3a6b; background-color: #f1f5f9; padding: 2px 5px; border-radius: 3px; border: 1px solid #cbd5e1;">{{CODIGO_DESPACHO_DESTINO}}</span>).
+    El despacho origen <strong style="color: #0f172a;">{{NOMBRE_DESPACHO_ORIGEN}}</strong>
+    (Código:
+    <span style="font-family: monospace; font-weight: 700; color: #1e3a6b; background-color: #f1f5f9; padding: 2px 5px; border-radius: 3px; border: 1px solid #cbd5e1;">{{CODIGO_DESPACHO_ORIGEN}}</span>),
+    administrado por <strong>{{NOMBRE_ADMIN_ORIGEN}}</strong>, le envió
+    <strong>{{TOTAL_PROCESOS}} proceso(s)</strong> en el marco del
+    <strong style="background-color: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; border: 1px solid #bbf7d0;">{{ACUERDO}}</strong>,
+    materializado por el <strong>{{CONSEJO_SECCIONAL}}</strong>.
+</p>
 
-    <table border="0" cellpadding="0" cellspacing="0" width="100%" style="table-layout: fixed; background-color: #f4f6f8; padding: 20px 0;">
-        <tr><td align="center">
-            <table border="0" cellpadding="0" cellspacing="0" width="680" style="background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);">
-
-                <tr>
-                    <td align="center" style="background-color: #ffffff; padding: 20px 30px; border-bottom: 2px solid #e2e8f0;">
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                            <tr>
-                                <td align="left" style="vertical-align: middle;"><img src="cid:logo-runpd" alt="Logo Institucional" width="120" style="display: block; max-height: 50px; object-fit: contain;"></td>
-                                <td align="right" style="vertical-align: middle;"><img src="cid:logo-runpd" alt="Logo UDAE / RUNPD" width="120" style="display: block; max-height: 50px; object-fit: contain;"></td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-
-                <tr>
-                    <td style="background-color: #f8fafc; padding: 12px 30px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                            <tr>
-                                <td align="left">
-                                    <strong style="color: #334155;">Para:</strong> {{NOMBRE_ADMIN_DESTINO}}<br>
-                                    {{COPIA}}
-                                </td>
-                                <td align="right"><strong style="color: #334155;">Fecha de envío:</strong> {{FECHA_ENVIO}}</td>
-                            </tr>
-                        </table>
-                    </td>
-                </tr>
-
-                <tr>
-                    <td style="padding: 35px 30px;">
-                        <h1 style="font-size: 20px; font-weight: 700; color: #0f172a; margin-top: 0; margin-bottom: 15px;">
-                            📥 Procesos recibidos por medida de descongestión
-                        </h1>
-                        <p style="font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 25px;">
-                            Cordial saludo, <strong style="color: #0f172a;">{{NOMBRE_ADMIN_DESTINO}}</strong>,
-                            administrador(a) del despacho
-                            <strong style="color: #0f172a;">{{NOMBRE_DESPACHO_DESTINO}}</strong>
-                            (Código:
-                            <span style="font-family: monospace; font-weight: 700; color: #1e3a6b; background-color: #f1f5f9; padding: 2px 5px; border-radius: 3px; border: 1px solid #cbd5e1;">{{CODIGO_DESPACHO_DESTINO}}</span>).
-                            El despacho origen <strong style="color: #0f172a;">{{NOMBRE_DESPACHO_ORIGEN}}</strong>
-                            (Código:
-                            <span style="font-family: monospace; font-weight: 700; color: #1e3a6b; background-color: #f1f5f9; padding: 2px 5px; border-radius: 3px; border: 1px solid #cbd5e1;">{{CODIGO_DESPACHO_ORIGEN}}</span>),
-                            administrado por <strong>{{NOMBRE_ADMIN_ORIGEN}}</strong>, le envió
-                            <strong>{{TOTAL_PROCESOS}} proceso(s)</strong> en el marco del
-                            <strong style="background-color: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; border: 1px solid #bbf7d0;">{{ACUERDO}}</strong>,
-                            materializado por el <strong>{{CONSEJO_SECCIONAL}}</strong>.
-                        </p>
-
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f8fafc; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 25px;">
-                            <tr><td style="padding: 20px;">
-                                <h3 style="font-size: 14px; font-weight: 600; color: #1e3a8a; margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 0.5px;">📜 Medida de descongestión</h3>
-                                <table border="0" cellpadding="5" cellspacing="0" width="100%" style="font-size: 14px; color: #334155;">
-                                    <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Acuerdo:</td><td><strong>{{ACUERDO}}</strong></td></tr>
-                                    <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Resolución:</td><td>{{RESOLUCION}}</td></tr>
-                                    <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Consejo Seccional:</td><td>{{CONSEJO_SECCIONAL}}</td></tr>
-                                    <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Vigencia:</td><td><strong>{{VIGENCIA}}</strong></td></tr>
-                                </table>
-                            </td></tr>
-                        </table>
-
-                        {{NOTA}}
-
-                        <h3 style="font-size: 14px; font-weight: 600; color: #1e3a8a; margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 0.5px;">📋 Procesos enviados</h3>
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #e2e8f0; margin-bottom: 25px;">
-                            <thead>
-                                <tr style="background-color: #f1f5f9;">
-                                    <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Código</th>
-                                    <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Partes</th>
-                                    <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Estado</th>
-                                    <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Última actuación</th>
-                                    <th align="center" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Link</th>
-                                </tr>
-                            </thead>
-                            <tbody>{{FILAS_PROCESOS}}</tbody>
-                        </table>
-
-                        <p style="font-size: 13px; line-height: 1.6; color: #475569; margin-bottom: 25px;">
-                            Como único autorizado en esta medida, gestione los procesos recibidos hasta su terminación
-                            dentro de la vigencia. El Consejo Seccional recibe copia de este envío para supervisar el cumplimiento de la medida.
-                        </p>
-
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                            <tr><td align="center" style="padding: 5px 0 15px 0;">
-                                <a href="index_admin_p.html" target="_blank" style="background-color: #1e3a6b; color: #ffffff; padding: 12px 25px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600; display: inline-block;">Ingresar al Sistema RUNPD</a>
-                            </td></tr>
-                        </table>
-                    </td>
-                </tr>
-
-                <tr>
-                    <td align="center" style="background-color: #f8fafc; padding: 20px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
-                        <p style="margin: 0 0 5px 0;">Unidad de Desarrollo y Análisis Estadístico (UDAE) — Rama Judicial</p>
-                        <p style="margin: 0;">Este es un mensaje automático, por favor no responda a este correo.</p>
-                    </td>
-                </tr>
+<table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f8fafc; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 25px;">
+    <tr>
+        <td style="padding: 20px;">
+            <h3 style="font-size: 14px; font-weight: 600; color: #1e3a8a; margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 0.5px;">📜 Medida de descongestión</h3>
+            <table border="0" cellpadding="5" cellspacing="0" width="100%" style="font-size: 14px; color: #334155;">
+                <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Acuerdo:</td><td><strong>{{ACUERDO}}</strong></td></tr>
+                <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Resolución:</td><td>{{RESOLUCION}}</td></tr>
+                <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Consejo Seccional:</td><td>{{CONSEJO_SECCIONAL}}</td></tr>
+                <tr><td width="38%" style="font-weight: 600; color: #64748b; vertical-align: top;">Vigencia:</td><td><strong>{{VIGENCIA}}</strong></td></tr>
             </table>
-        </td></tr>
-    </table>
-</body>
-</html>
+        </td>
+    </tr>
+</table>
+
+{{NOTA}}
+
+<h3 style="font-size: 14px; font-weight: 600; color: #1e3a8a; margin: 0 0 12px 0; text-transform: uppercase; letter-spacing: 0.5px;">📋 Procesos enviados</h3>
+<table border="0" cellpadding="0" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #e2e8f0; margin-bottom: 25px;">
+    <thead>
+        <tr style="background-color: #f1f5f9;">
+            <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Código</th>
+            <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Partes</th>
+            <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Estado</th>
+            <th align="left" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Última actuación</th>
+            <th align="center" style="padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">Link</th>
+        </tr>
+    </thead>
+    <tbody>{{FILAS_PROCESOS}}</tbody>
+</table>
+
+<p style="font-size: 13px; line-height: 1.6; color: #475569; margin-bottom: 25px;">
+    Como único autorizado en esta medida, gestione los procesos recibidos hasta su terminación
+    dentro de la vigencia. El Consejo Seccional recibe copia de este envío para supervisar el cumplimiento de la medida.
+</p>
+
+<table border="0" cellpadding="0" cellspacing="0" width="100%">
+    <tr>
+        <td align="center" style="padding: 5px 0 15px 0;">
+            <a href="index_admin_p.html" target="_blank" style="background-color: #1e3a6b; color: #ffffff; padding: 12px 25px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 600; display: inline-block;">
+                Ingresar al Sistema RUNPD
+            </a>
+        </td>
+    </tr>
+</table>

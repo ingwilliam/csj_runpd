@@ -12,11 +12,15 @@ namespace Runpd.Api.Features.Autenticacion.Correo;
 public sealed class ServicioCorreoSmtp : IServicioCorreo
 {
     private const string AsuntoContrasenaTemporal = "Contraseña temporal de RUNPD";
-    private const string AsuntoNotificacionMedida = "Notificación de Medida de Descongestión — RUNPD";
-    private const string AsuntoNotificacionProcesos = "Procesos recibidos por medida de descongestión — RUNPD";
+    private const string AsuntoNotificacionMedida = "Notificación de Medida de Descongestión - RUNPD";
+    private const string AsuntoNotificacionProcesos = "Procesos recibidos por medida de descongestión - RUNPD";
+    private const string AsuntoSolicitudAdministrador = "Solicitud de creación de Administrador del Despacho - RUNPD";
+    private const string AsuntoSolicitudCambioAdministrador = "Solicitud de cambio de administrador del despacho - RUNPD";
     private const string NombrePlantillaContrasena = "Plantillas.contrasena-temporal.html";
     private const string NombrePlantillaNotificacion = "Plantillas.notificacion-medida.html";
     private const string NombrePlantillaNotificacionProcesos = "Plantillas.notificacion-procesos.html";
+    private const string NombrePlantillaSolicitudAdministrador = "Plantillas.solicitud-administrador-despacho.html";
+    private const string NombrePlantillaLayout = "Plantillas.layout-correo.html";
     private const string NombreLogo = "Plantillas.RUNPD.png";
     private const string IdentificadorLogo = "logo-runpd";
     private const string MarcadorNombre = "{{NOMBRE}}";
@@ -99,6 +103,22 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
         CancellationToken tokenCancelacion)
     {
         var mensaje = ConstruirMensajeNotificacionProcesos(correoDestino, correosCopia, datos);
+        await EnviarMensajeAsync(mensaje, tokenCancelacion);
+    }
+
+    /// <summary>
+    /// Construye la solicitud de creación de un Administrador del Despacho y la envía
+    /// a los administradores del sistema indicados.
+    /// </summary>
+    /// <param name="correosDestino">Correos de los administradores del sistema.</param>
+    /// <param name="datos">Consejo, despacho y datos del solicitante.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    public async Task EnviarSolicitudAdministradorDespachoAsync(
+        IReadOnlyList<string> correosDestino,
+        DatoSolicitudAdministradorDespacho datos,
+        CancellationToken tokenCancelacion)
+    {
+        var mensaje = ConstruirMensajeSolicitudAdministrador(correosDestino, datos);
         await EnviarMensajeAsync(mensaje, tokenCancelacion);
     }
 
@@ -287,7 +307,9 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
         html = html.Replace("{{NOTA}}", nota);
         html = html.Replace("{{FILAS_PROCESOS}}", filasProcesos.ToString());
 
-        return html;
+        return ConstruirHtmlCorreo(
+            "Procesos recibidos por medida de descongestión - RUNPD",
+            html);
     }
 
     /// <summary>
@@ -300,9 +322,13 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
 
         // La contraseña se reemplaza primero: su alfabeto no contiene llaves, así que nunca
         // puede formar un marcador de otro dato.
-        return html
+        var contenido = html
             .Replace(MarcadorContrasenaTemporal, WebUtility.HtmlEncode(contrasenaTemporal))
             .Replace(MarcadorNombre, WebUtility.HtmlEncode(primerNombre));
+
+        return ConstruirHtmlCorreo(
+            "Contraseña temporal - RUNPD",
+            contenido);
     }
 
     /// <summary>
@@ -414,7 +440,108 @@ public sealed class ServicioCorreoSmtp : IServicioCorreo
         html = html.Replace("{{PASOS_SIGUIENTES}}", pasosBuilder.ToString());
         html = html.Replace("{{ENLACE_SISTEMA}}", esDespachoDescongestión ? "index_admin_d.html" : "index_admin_p.html");
 
-        return html;
+        return ConstruirHtmlCorreo(
+            "Registro de Medida de Descongestión - RUNPD",
+            html);
+    }
+
+    /// <summary>
+    /// Crea el mensaje MIME de solicitud de administrador con el HTML de la plantilla y el logo.
+    /// </summary>
+    private MimeMessage ConstruirMensajeSolicitudAdministrador(
+        IReadOnlyList<string> correosDestino,
+        DatoSolicitudAdministradorDespacho datos)
+    {
+        var mensaje = new MimeMessage();
+        mensaje.From.Add(MailboxAddress.Parse(_configuracion.From));
+
+        foreach (var correo in correosDestino
+            .Where(correo => !string.IsNullOrWhiteSpace(correo))
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            mensaje.To.Add(MailboxAddress.Parse(correo));
+        }
+
+        mensaje.Subject = datos.EsCambio
+            ? AsuntoSolicitudCambioAdministrador
+            : AsuntoSolicitudAdministrador;
+
+        var cuerpo = new BodyBuilder
+        {
+            HtmlBody = ObtenerHtmlSolicitudAdministrador(datos),
+        };
+
+        var logo = cuerpo.LinkedResources.Add(
+            "RUNPD.png",
+            ObtenerRecurso(NombreLogo),
+            ContentType.Parse("image/png"));
+        logo.ContentId = IdentificadorLogo;
+
+        mensaje.Body = cuerpo.ToMessageBody();
+        return mensaje;
+    }
+
+    /// <summary>
+    /// Rellena la plantilla de solicitud de administrador con los datos del despacho y el solicitante.
+    /// </summary>
+    private static string ObtenerHtmlSolicitudAdministrador(
+        DatoSolicitudAdministradorDespacho datos)
+    {
+        using var lector = new StreamReader(ObtenerRecurso(NombrePlantillaSolicitudAdministrador));
+        var html = lector.ReadToEnd();
+
+        var titulo = datos.EsCambio
+            ? "Solicitud de cambio de administrador"
+            : "Solicitud de creación de Administrador del Despacho";
+
+        var bloqueAdministradorActual = string.IsNullOrWhiteSpace(datos.NombreAdministradorActual)
+            ? "<tr><td width=\"38%\" style=\"padding: 10px 14px; font-size: 13px; font-weight: 600; color: #64748b;\">Administrador actual:</td><td style=\"padding: 10px 14px; font-size: 13px; color: #64748b;\">Sin usuario asignado</td></tr>"
+            : $@"<tr>
+                    <td width=""38%"" style=""padding: 10px 14px; font-size: 13px; font-weight: 600; color: #64748b;"">Administrador actual:</td>
+                    <td style=""padding: 10px 14px; font-size: 13px; color: #0f172a;"">
+                        <strong>{EscapeHtml(datos.NombreAdministradorActual)}</strong>
+                        ({EscapeHtml(datos.CorreoAdministradorActual ?? string.Empty)})
+                        {(datos.AdministradorActualActivo == false ? "<span style=\"color: #b45309;\"> · Inactivo</span>" : "")}
+                    </td>
+                </tr>";
+
+        var avisoCorreoExistente = datos.CorreoNuevoYaExiste
+            ? $@"<div style=""background-color: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; padding: 12px 16px; font-size: 13px; color: #92400e; margin-bottom: 20px;"">
+                    <strong>Correo ya registrado:</strong> {EscapeHtml(datos.CorreoNuevoAdministrador)}
+                    ya pertenece a un usuario del sistema. El Administrador del sistema debe asignarlo o actualizarlo.
+                </div>"
+            : string.Empty;
+
+        html = html.Replace("{{TITULO_SOLICITUD}}", EscapeHtml(titulo));
+        html = html.Replace("{{CONSEJO_SECCIONAL}}", EscapeHtml(datos.ConsejoSeccional));
+        html = html.Replace("{{CODIGO_DESPACHO}}", EscapeHtml(datos.CodigoDespacho));
+        html = html.Replace("{{NOMBRE_DESPACHO}}", EscapeHtml(datos.NombreDespacho));
+        html = html.Replace("{{NOMBRE_SOLICITANTE}}", EscapeHtml(datos.NombreSolicitante));
+        html = html.Replace("{{CORREO_SOLICITANTE}}", EscapeHtml(datos.CorreoSolicitante));
+        html = html.Replace("{{BLOQUE_ADMINISTRADOR_ACTUAL}}", bloqueAdministradorActual);
+        html = html.Replace("{{NOMBRE_NUEVO_ADMIN}}", EscapeHtml(datos.NombreNuevoAdministrador));
+        html = html.Replace("{{CORREO_NUEVO_ADMIN}}", EscapeHtml(datos.CorreoNuevoAdministrador));
+        html = html.Replace("{{AVISO_CORREO_EXISTENTE}}", avisoCorreoExistente);
+        html = html.Replace(
+            "{{FECHA_SOLICITUD}}",
+            datos.FechaSolicitud.ToString("yyyy-MM-dd HH:mm 'UTC'"));
+
+        return ConstruirHtmlCorreo($"{titulo} - RUNPD", html);
+    }
+
+    /// <summary>
+    /// Envuelve el contenido del correo con la cabecera y el pie comunes.
+    /// </summary>
+    private static string ConstruirHtmlCorreo(
+        string tituloDocumento,
+        string contenidoHtml)
+    {
+        using var lector = new StreamReader(ObtenerRecurso(NombrePlantillaLayout));
+        var layout = lector.ReadToEnd();
+
+        return layout
+            .Replace("{{TITULO_DOCUMENTO}}", EscapeHtml(tituloDocumento))
+            .Replace("{{CONTENIDO}}", contenidoHtml);
     }
 
     /// <summary>

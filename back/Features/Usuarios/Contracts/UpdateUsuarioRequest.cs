@@ -50,8 +50,15 @@ public sealed class UpdateUsuarioRequest
 
     /// <summary>
     /// Obtiene o establece el consejo seccional del usuario tras la actualización.
-    /// Es obligatorio si el usuario tendrá el rol de Administrador del Consejo Seccional;
-    /// para cualquier otro rol se guarda vacío.
+    /// Es obligatorio si el usuario tendrá el rol de Administrador del Consejo Seccional
+    /// o el de Administrador del Despacho; para cualquier otro rol se guarda vacío.
     /// </summary>
     public Guid? ConsejoSeccionalId { get; init; }
+
+    /// <summary>
+    /// Obtiene o establece el despacho que administrará el usuario tras la actualización.
+    /// Es obligatorio si el usuario tendrá el rol de Administrador del Despacho y debe
+    /// pertenecer al consejo seccional seleccionado; para cualquier otro rol se guarda vacío.
+    /// </summary>
+    public Guid? DespachoId { get; init; }
 }

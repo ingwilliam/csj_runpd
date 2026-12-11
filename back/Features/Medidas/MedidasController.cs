@@ -28,7 +28,7 @@ public sealed class MedidasController : ControllerBase
     }
 
     /// <summary>
-    /// Lista los despachos y administradores de despacho que pueden usarse al registrar una medida.
+    /// Lista los despachos activos que pueden usarse al registrar una medida.
     /// </summary>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
     /// <returns>Las opciones del consejo del usuario, 401 si el token no es válido o 403 si no tiene consejo.</returns>
@@ -56,7 +56,7 @@ public sealed class MedidasController : ControllerBase
     }
 
     /// <summary>
-    /// Registra una medida de descongestión con sus archivos, distribuciones y administradores.
+    /// Registra una medida de descongestión con sus archivos y distribuciones.
     /// </summary>
     /// <param name="solicitud">Datos de la medida enviados como <c>multipart/form-data</c>.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
@@ -96,13 +96,13 @@ public sealed class MedidasController : ControllerBase
             EstadoOperacionMedida.ArchivoInvalido => BadRequest(
                 new { mensaje = "El acuerdo es obligatorio. Los archivos deben ser PDF, Word o Excel de máximo 15 MB." }),
             EstadoOperacionMedida.RelacionInvalida => BadRequest(
-                new { mensaje = "Uno o más despachos o usuarios administradores no existen." }),
+                new { mensaje = "Uno o más despachos no existen o están inactivos." }),
             EstadoOperacionMedida.AcuerdoDuplicado => Conflict(
                 new { mensaje = "Ya existe una medida con ese número y año de acuerdo en el consejo seccional." }),
-            EstadoOperacionMedida.AdministradoresInvalidos => BadRequest(
-                new { mensaje = "Cada despacho de la distribución debe tener exactamente un administrador, y solo pueden asignarse despachos de la distribución." }),
+            EstadoOperacionMedida.DespachoSinAdministrador => BadRequest(
+                new { mensaje = "Todos los despachos de la distribución deben tener un administrador activo asignado." }),
             EstadoOperacionMedida.RegistroDuplicado => Conflict(
-                new { mensaje = "Hay una distribución o un administrador de despacho repetido en la medida." }),
+                new { mensaje = "Hay una distribución repetida en la medida." }),
             _ => throw new InvalidOperationException(
                 $"Estado de creación de medida no controlado: {resultado.Estado}.")
         };
@@ -172,11 +172,11 @@ public sealed class MedidasController : ControllerBase
     }
 
     /// <summary>
-    /// Actualiza una medida del consejo del usuario con los datos, archivos opcionales,
-    /// distribuciones y administradores enviados como <c>multipart/form-data</c>.
+    /// Actualiza una medida del consejo del usuario con los datos, archivos opcionales
+    /// y distribuciones enviados como <c>multipart/form-data</c>.
     /// </summary>
     /// <param name="id">Identificador de la medida.</param>
-    /// <param name="solicitud">Nuevos datos, archivos opcionales, distribuciones y administradores.</param>
+    /// <param name="solicitud">Nuevos datos, archivos opcionales y distribuciones.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
     /// <returns>La medida actualizada, o 400, 404, 409 según el motivo del rechazo.</returns>
     [HttpPut("{id:guid}")]
@@ -212,15 +212,15 @@ public sealed class MedidasController : ControllerBase
             EstadoOperacionMedida.ArchivoInvalido => BadRequest(
                 new { mensaje = "Los archivos deben ser PDF, Word o Excel de máximo 15 MB." }),
             EstadoOperacionMedida.RelacionInvalida => BadRequest(
-                new { mensaje = "Uno o más despachos o usuarios administradores no existen." }),
-            EstadoOperacionMedida.AdministradoresInvalidos => BadRequest(
-                new { mensaje = "Cada despacho de la distribución debe tener exactamente un administrador, y solo pueden asignarse despachos de la distribución." }),
+                new { mensaje = "Uno o más despachos no existen o están inactivos." }),
+            EstadoOperacionMedida.DespachoSinAdministrador => BadRequest(
+                new { mensaje = "Todos los despachos de la distribución deben tener un administrador activo asignado." }),
             EstadoOperacionMedida.RegistroDuplicado => Conflict(
-                new { mensaje = "Hay una distribución o un administrador de despacho repetido en la medida." }),
+                new { mensaje = "Hay una distribución repetida en la medida." }),
             EstadoOperacionMedida.AcuerdoDuplicado => Conflict(
                 new { mensaje = "Ya existe una medida con ese número y año de acuerdo en el consejo seccional." }),
             EstadoOperacionMedida.MedidaConProcesos => Conflict(
-                new { mensaje = "La medida tiene procesos registrados. No se pueden cambiar sus distribuciones ni sus administradores." }),
+                new { mensaje = "La medida tiene procesos registrados. No se puede cambiar su distribución." }),
             _ => throw new InvalidOperationException(
                 $"Estado de actualización de medida no controlado: {resultado.Estado}.")
         };
@@ -334,8 +334,69 @@ public sealed class MedidasController : ControllerBase
             EstadoOperacionMedida.UsuarioSinConsejo => SinConsejo(),
             EstadoOperacionMedida.NoEncontrada => NotFound(new { mensaje = "No se encontró la medida solicitada." }),
             EstadoOperacionMedida.MedidaNotificada => Conflict(new { mensaje = "La medida ya fue notificada y no se puede notificar nuevamente." }),
+            EstadoOperacionMedida.AdministradorNoDisponible => Conflict(
+                new { mensaje = "No se puede notificar: uno o más despachos no tienen un administrador activo con correo." }),
             _ => throw new InvalidOperationException(
                 $"Estado de notificación de medida no controlado: {resultado.Estado}.")
+        };
+    }
+
+    /// <summary>
+    /// Solicita a los administradores del sistema la creación o el cambio de un Administrador del Despacho
+    /// para un despacho del consejo seccional del usuario autenticado.
+    /// </summary>
+    /// <param name="solicitud">Despacho, tipo de solicitud y datos propuestos del nuevo administrador.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>200 si el correo se envió, 400 si los datos no son válidos, 403 si el despacho es de otro consejo,
+    /// 404 si no existe, 409 si la solicitud no aplica o no hay administradores del sistema.</returns>
+    [HttpPost("solicitud-administrador-despacho")]
+    [Authorize(Roles = RolesConocidos.AdministradorConsejoSeccional)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> SolicitarAdministradorDespacho(
+        [FromBody] SolicitudAdministradorDespachoRequest solicitud,
+        CancellationToken tokenCancelacion)
+    {
+        if (!TryObtenerUsuarioId(out var usuarioId))
+        {
+            return Unauthorized();
+        }
+
+        var resultado = await _servicio.SolicitarAdministradorDespachoAsync(
+            usuarioId,
+            solicitud,
+            tokenCancelacion);
+
+        return resultado.Estado switch
+        {
+            EstadoSolicitudAdministrador.Ok => Ok(
+                new { mensaje = "La solicitud se envió a los administradores del sistema." }),
+            EstadoSolicitudAdministrador.UsuarioSinConsejo => SinConsejo(),
+            EstadoSolicitudAdministrador.DespachoNoEncontrado => NotFound(
+                new { mensaje = "No se encontró el despacho solicitado." }),
+            EstadoSolicitudAdministrador.DatosInvalidos => BadRequest(
+                new { mensaje = "Los datos del nuevo administrador no son válidos." }),
+            EstadoSolicitudAdministrador.DespachoFueraDelConsejo => StatusCode(
+                StatusCodes.Status403Forbidden,
+                new { mensaje = "El despacho no pertenece al consejo seccional del usuario." }),
+            EstadoSolicitudAdministrador.DespachoConAdministrador => Conflict(
+                new { mensaje = "El despacho ya tiene un administrador activo asignado." }),
+            EstadoSolicitudAdministrador.SinAdministradorActual => Conflict(
+                new { mensaje = "El despacho no tiene un administrador asignado para cambiar." }),
+            EstadoSolicitudAdministrador.SinCambios => Conflict(
+                new { mensaje = "El nuevo administrador debe ser diferente al actual." }),
+            EstadoSolicitudAdministrador.SinAdministradoresDelSistema => Conflict(
+                new { mensaje = "No hay administradores del sistema activos para recibir la solicitud." }),
+            EstadoSolicitudAdministrador.ErrorEnvioCorreo => StatusCode(
+                StatusCodes.Status502BadGateway,
+                new { mensaje = "No se pudo enviar la solicitud. Intenta más tarde." }),
+            _ => throw new InvalidOperationException(
+                $"Estado de solicitud de administrador no controlado: {resultado.Estado}.")
         };
     }
 

@@ -79,6 +79,43 @@ public sealed class DespachosController : ControllerBase
     }
 
     /// <summary>
+    /// Lista los despachos activos de un consejo seccional para poblar un selector.
+    /// Omite los despachos que ya tienen administrador, salvo el del usuario que se edita.
+    /// </summary>
+    /// <param name="consejoSeccionalId">Identificador del consejo seccional. Es obligatorio.</param>
+    /// <param name="usuarioId">Usuario que se edita; su despacho actual se conserva en la lista.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>Los despachos disponibles del consejo, 400 si falta el consejo o 401 si no hay un token válido.</returns>
+    [HttpGet("opciones")]
+    [Authorize(Roles = RolesLectura)]
+    [ProducesResponseType(typeof(IEnumerable<DespachoOpcionResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<IEnumerable<DespachoOpcionResponse>>> ListarOpciones(
+        [FromQuery] Guid? consejoSeccionalId,
+        [FromQuery] Guid? usuarioId,
+        CancellationToken tokenCancelacion)
+    {
+        if (consejoSeccionalId is null || consejoSeccionalId == Guid.Empty)
+        {
+            return BadRequest(new
+            {
+                mensaje = "Debes indicar el consejo seccional con el parámetro consejoSeccionalId."
+            });
+        }
+
+        var usuarioNormalizado = usuarioId == Guid.Empty ? null : usuarioId;
+        var despachos = await _servicio.ObtenerOpcionesPorConsejoAsync(
+            consejoSeccionalId.Value,
+            usuarioNormalizado,
+            tokenCancelacion);
+
+        return Ok(despachos.Select(despacho => new DespachoOpcionResponse(
+            despacho.Id,
+            despacho.Codigo,
+            despacho.Nombre)));
+    }
+
+    /// <summary>
     /// Crea un despacho nuevo.
     /// </summary>
     /// <param name="solicitud">Datos del despacho, incluido su estado.</param>

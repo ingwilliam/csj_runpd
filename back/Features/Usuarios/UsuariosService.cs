@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.Usuarios.Contracts;
 using Runpd.Api.Infrastructure.Persistence;
@@ -16,16 +17,22 @@ public sealed class UsuariosService
 
     private readonly RunpdDbContext _contexto;
     private readonly IPasswordHasher<Usuario> _hasherContrasena;
+    private readonly ILogger<UsuariosService> _logger;
 
     /// <summary>
     /// Inicializa el servicio de usuarios.
     /// </summary>
     /// <param name="contexto">Contexto de acceso a la base de datos.</param>
     /// <param name="hasherContrasena">Calculador del hash de contraseñas.</param>
-    public UsuariosService(RunpdDbContext contexto, IPasswordHasher<Usuario> hasherContrasena)
+    /// <param name="logger">Registro de errores del servicio.</param>
+    public UsuariosService(
+        RunpdDbContext contexto,
+        IPasswordHasher<Usuario> hasherContrasena,
+        ILogger<UsuariosService> logger)
     {
         _contexto = contexto;
         _hasherContrasena = hasherContrasena;
+        _logger = logger;
     }
 
     /// <summary>
@@ -101,6 +108,7 @@ public sealed class UsuariosService
             .Include(usuario => usuario.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
             .Include(usuario => usuario.ConsejoSeccional)
+            .Include(usuario => usuario.Despacho)
             .OrderByDescending(usuario => usuario.FechaCreacionUtc)
             .ThenBy(usuario => usuario.Id)
             .Skip((consulta.Pagina - 1) * consulta.Tamano)
@@ -132,6 +140,7 @@ public sealed class UsuariosService
             .Include(usuario => usuario.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
             .Include(usuario => usuario.ConsejoSeccional)
+            .Include(usuario => usuario.Despacho)
             .SingleOrDefaultAsync(usuario => usuario.Id == id, tokenCancelacion);
     }
 
@@ -169,6 +178,28 @@ public sealed class UsuariosService
             return new CrearUsuarioResultado(EstadoCrearUsuario.ConsejoInvalido, null);
         }
 
+        var resolucionDespacho = await ResolverDespachoAsync(
+            rolesSolicitados,
+            resolucionConsejo.Consejo?.Id,
+            solicitud.DespachoId,
+            null,
+            tokenCancelacion);
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoRequerido)
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.DespachoRequerido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoInvalido)
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.DespachoInvalido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoOcupado)
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.DespachoOcupado, null);
+        }
+
         var usuario = new Usuario(
             solicitud.PrimerNombre.Trim(),
             NormalizarNombreOpcional(solicitud.SegundoNombre),
@@ -180,6 +211,7 @@ public sealed class UsuariosService
             _hasherContrasena.HashPassword(usuario, solicitud.Contrasena));
 
         usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
+        usuario.EstablecerDespacho(resolucionDespacho.Despacho);
 
         foreach (var rol in rolesSolicitados)
         {
@@ -193,9 +225,18 @@ public sealed class UsuariosService
             await _contexto.SaveChangesAsync(tokenCancelacion);
             return new CrearUsuarioResultado(EstadoCrearUsuario.Ok, usuario);
         }
-        catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
+        catch (DbUpdateException excepcion) when (EsCorreoDuplicado(excepcion))
         {
             return new CrearUsuarioResultado(EstadoCrearUsuario.CorreoDuplicado, null);
+        }
+        catch (DbUpdateException excepcion) when (EsDespachoDuplicado(excepcion))
+        {
+            return new CrearUsuarioResultado(EstadoCrearUsuario.DespachoOcupado, null);
+        }
+        catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
+        {
+            _logger.LogError(excepcion, "Conflicto de unicidad al crear un usuario.");
+            return new CrearUsuarioResultado(EstadoCrearUsuario.ConflictoDatos, null);
         }
     }
 
@@ -215,6 +256,7 @@ public sealed class UsuariosService
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
             .Include(usuarioActual => usuarioActual.ConsejoSeccional)
+            .Include(usuarioActual => usuarioActual.Despacho)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -278,7 +320,30 @@ public sealed class UsuariosService
             return new ActualizarUsuarioResultado(EstadoActualizarUsuario.ConsejoInvalido, null);
         }
 
+        var resolucionDespacho = await ResolverDespachoAsync(
+            rolesFinales,
+            resolucionConsejo.Consejo?.Id,
+            solicitud.DespachoId,
+            usuario.Id,
+            tokenCancelacion);
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoRequerido)
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.DespachoRequerido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoInvalido)
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.DespachoInvalido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoOcupado)
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.DespachoOcupado, null);
+        }
+
         usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
+        usuario.EstablecerDespacho(resolucionDespacho.Despacho);
 
         if (rolesSolicitados is not null)
         {
@@ -290,9 +355,21 @@ public sealed class UsuariosService
             await _contexto.SaveChangesAsync(tokenCancelacion);
             return new ActualizarUsuarioResultado(EstadoActualizarUsuario.Ok, usuario);
         }
-        catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
+        catch (DbUpdateException excepcion) when (EsCorreoDuplicado(excepcion))
         {
             return new ActualizarUsuarioResultado(EstadoActualizarUsuario.CorreoDuplicado, null);
+        }
+        catch (DbUpdateException excepcion) when (EsDespachoDuplicado(excepcion))
+        {
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.DespachoOcupado, null);
+        }
+        catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
+        {
+            _logger.LogError(
+                excepcion,
+                "Conflicto de unicidad al actualizar el usuario {UsuarioId}.",
+                usuario.Id);
+            return new ActualizarUsuarioResultado(EstadoActualizarUsuario.ConflictoDatos, null);
         }
     }
 
@@ -312,6 +389,7 @@ public sealed class UsuariosService
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
             .Include(usuarioActual => usuarioActual.ConsejoSeccional)
+            .Include(usuarioActual => usuarioActual.Despacho)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -344,17 +422,22 @@ public sealed class UsuariosService
     /// </summary>
     /// <param name="id">Identificador del usuario.</param>
     /// <param name="roles">Identificadores de los roles que debe tener el usuario.</param>
+    /// <param name="consejoSeccionalId">Consejo final; si es <see langword="null"/>, se conserva el actual.</param>
+    /// <param name="despachoId">Despacho final; si es <see langword="null"/>, se conserva el actual.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
     /// <returns>El resultado con el usuario actualizado cuando la operación es válida.</returns>
     public async Task<CambiarRolesResultado> ActualizarRolesAsync(
         Guid id,
         IReadOnlyCollection<Guid> roles,
+        Guid? consejoSeccionalId,
+        Guid? despachoId,
         CancellationToken tokenCancelacion)
     {
         var usuario = await _contexto.Usuarios
             .Include(usuarioActual => usuarioActual.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
             .Include(usuarioActual => usuarioActual.ConsejoSeccional)
+            .Include(usuarioActual => usuarioActual.Despacho)
             .SingleOrDefaultAsync(
                 usuarioActual => usuarioActual.Id == id,
                 tokenCancelacion);
@@ -388,7 +471,7 @@ public sealed class UsuariosService
         // Si el usuario conserva el rol de consejo, mantiene su consejo actual; si lo pierde, se limpia.
         var resolucionConsejo = await ResolverConsejoAsync(
             rolesSolicitados,
-            usuario.ConsejoSeccionalId,
+            consejoSeccionalId ?? usuario.ConsejoSeccionalId,
             tokenCancelacion);
 
         if (resolucionConsejo.Estado == EstadoConsejoUsuario.ConsejoRequerido)
@@ -401,9 +484,49 @@ public sealed class UsuariosService
             return new CambiarRolesResultado(EstadoCambiarRoles.ConsejoInvalido, null);
         }
 
+        // El despacho sigue la misma regla: se valida contra los roles finales y se limpia si no aplica.
+        var resolucionDespacho = await ResolverDespachoAsync(
+            rolesSolicitados,
+            resolucionConsejo.Consejo?.Id,
+            despachoId ?? usuario.DespachoId,
+            usuario.Id,
+            tokenCancelacion);
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoRequerido)
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.DespachoRequerido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoInvalido)
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.DespachoInvalido, null);
+        }
+
+        if (resolucionDespacho.Estado == EstadoDespachoUsuario.DespachoOcupado)
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.DespachoOcupado, null);
+        }
+
         usuario.EstablecerConsejoSeccional(resolucionConsejo.Consejo);
+        usuario.EstablecerDespacho(resolucionDespacho.Despacho);
         ReemplazarRoles(usuario, rolesSolicitados);
-        await _contexto.SaveChangesAsync(tokenCancelacion);
+
+        try
+        {
+            await _contexto.SaveChangesAsync(tokenCancelacion);
+        }
+        catch (DbUpdateException excepcion) when (EsDespachoDuplicado(excepcion))
+        {
+            return new CambiarRolesResultado(EstadoCambiarRoles.DespachoOcupado, null);
+        }
+        catch (DbUpdateException excepcion) when (EsViolacionDeIndiceUnico(excepcion))
+        {
+            _logger.LogError(
+                excepcion,
+                "Conflicto de unicidad al actualizar los roles del usuario {UsuarioId}.",
+                usuario.Id);
+            return new CambiarRolesResultado(EstadoCambiarRoles.ConflictoDatos, null);
+        }
 
         return new CambiarRolesResultado(EstadoCambiarRoles.Ok, usuario);
     }
@@ -520,6 +643,82 @@ public sealed class UsuariosService
         return new ResolucionConsejoUsuario(EstadoConsejoUsuario.Ok, consejo);
     }
 
+    /// <summary>
+    /// Valida el despacho del usuario según sus roles finales.
+    /// Solo el rol de Administrador del Despacho lo exige; sin ese rol el campo se limpia.
+    /// El despacho debe estar activo y pertenecer al consejo seccional resuelto.
+    /// </summary>
+    /// <param name="roles">Roles que tendrá el usuario.</param>
+    /// <param name="idConsejo">Identificador del consejo resuelto; puede ser <see langword="null"/>.</param>
+    /// <param name="idDespacho">Identificador del despacho solicitado; puede ser <see langword="null"/>.</param>
+    /// <param name="idUsuarioExcluido">Usuario que se está editando; se excluye de la comprobación de ocupación.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>El estado de la validación y, si aplica, el despacho activo a asignar.</returns>
+    private async Task<ResolucionDespachoUsuario> ResolverDespachoAsync(
+        IEnumerable<Rol> roles,
+        Guid? idConsejo,
+        Guid? idDespacho,
+        Guid? idUsuarioExcluido,
+        CancellationToken tokenCancelacion)
+    {
+        // Paso 1: sin el rol de Administrador del Despacho, el campo no aplica y se guarda vacío.
+        var requiereDespacho = roles.Any(rol =>
+            string.Equals(
+                rol.Nombre,
+                RolesConocidos.AdministradorDespacho,
+                StringComparison.OrdinalIgnoreCase));
+
+        if (!requiereDespacho)
+        {
+            return new ResolucionDespachoUsuario(EstadoDespachoUsuario.Ok, null);
+        }
+
+        // Paso 2: con el rol, el despacho es obligatorio.
+        if (idDespacho is null)
+        {
+            return new ResolucionDespachoUsuario(EstadoDespachoUsuario.DespachoRequerido, null);
+        }
+
+        // Paso 3: el despacho debe existir, estar activo y pertenecer al consejo seccional.
+        if (idConsejo is null)
+        {
+            return new ResolucionDespachoUsuario(EstadoDespachoUsuario.DespachoInvalido, null);
+        }
+
+        var despacho = await (
+            from despachoActual in _contexto.Despachos
+            join municipio in _contexto.MaestraMunicipios
+                on despachoActual.MunicipioId equals municipio.Id
+            where despachoActual.Id == idDespacho.Value
+                && despachoActual.Activo
+                && municipio.ConsejoSeccionalId == idConsejo.Value
+            select despachoActual)
+            .SingleOrDefaultAsync(tokenCancelacion);
+
+        if (despacho is null)
+        {
+            return new ResolucionDespachoUsuario(EstadoDespachoUsuario.DespachoInvalido, null);
+        }
+
+        // Paso 4: el despacho solo puede tener un administrador; se ignora al usuario editado.
+        var usuariosConDespacho = _contexto.Usuarios
+            .AsNoTracking()
+            .Where(usuario => usuario.DespachoId == despacho.Id);
+
+        if (idUsuarioExcluido is not null)
+        {
+            usuariosConDespacho = usuariosConDespacho.Where(
+                usuario => usuario.Id != idUsuarioExcluido.Value);
+        }
+
+        if (await usuariosConDespacho.AnyAsync(tokenCancelacion))
+        {
+            return new ResolucionDespachoUsuario(EstadoDespachoUsuario.DespachoOcupado, null);
+        }
+
+        return new ResolucionDespachoUsuario(EstadoDespachoUsuario.Ok, despacho);
+    }
+
     private static bool EsRolConConsejo(string nombreRol)
     {
         return string.Equals(nombreRol, RolesConocidos.AdministradorConsejoSeccional, StringComparison.OrdinalIgnoreCase)
@@ -570,5 +769,19 @@ public sealed class UsuariosService
     private static bool EsViolacionDeIndiceUnico(DbUpdateException excepcion)
     {
         return excepcion.InnerException is SqlException { Number: 2601 or 2627 };
+    }
+
+    private static bool EsCorreoDuplicado(DbUpdateException excepcion)
+    {
+        return excepcion.InnerException is SqlException sql
+            && EsViolacionDeIndiceUnico(excepcion)
+            && sql.Message.Contains("UX_Usuarios_CorreoElectronico", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool EsDespachoDuplicado(DbUpdateException excepcion)
+    {
+        return excepcion.InnerException is SqlException sql
+            && EsViolacionDeIndiceUnico(excepcion)
+            && sql.Message.Contains("UX_Usuarios_DespachoId", StringComparison.OrdinalIgnoreCase);
     }
 }

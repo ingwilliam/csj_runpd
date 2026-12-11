@@ -78,5 +78,20 @@ public sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 
         constructor.HasIndex(usuario => usuario.ConsejoSeccionalId)
             .HasDatabaseName("IX_Usuarios_ConsejoSeccionalId");
+
+        constructor.Property(usuario => usuario.DespachoId)
+            .HasColumnName("DespachoId");
+
+        // Restrict: no se puede borrar un despacho mientras tenga administradores asignados.
+        constructor.HasOne(usuario => usuario.Despacho)
+            .WithMany()
+            .HasForeignKey(usuario => usuario.DespachoId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Un despacho solo puede estar asignado a un administrador; el filtro permite varios nulos.
+        constructor.HasIndex(usuario => usuario.DespachoId)
+            .IsUnique()
+            .HasFilter("[DespachoId] IS NOT NULL")
+            .HasDatabaseName("UX_Usuarios_DespachoId");
     }
 }

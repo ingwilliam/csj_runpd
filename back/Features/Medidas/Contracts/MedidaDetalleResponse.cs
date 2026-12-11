@@ -79,4 +79,5 @@ public sealed record AdministradorMedidaResponse(
     string PrimerApellido,
     string? SegundoApellido,
     string CorreoElectronico,
-    Guid UsuarioId);
+    Guid UsuarioId,
+    bool Activo);

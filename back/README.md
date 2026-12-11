@@ -66,9 +66,11 @@ Todos los endpoints de `/api/usuarios` y `/api/roles` requieren un JWT válido c
 
 `GET /api/usuarios` acepta `pagina` (1 por defecto), `tamano` (20 por defecto, máximo 100), `busqueda` (máximo 100 caracteres) y `estado` (`todos`, `activos` o `inactivos`). Devuelve `items`, `pagina`, `tamano`, `total`, `totalPaginas`, `totalUsuarios`, `totalActivos` y `totalInactivos`. `total` corresponde al resultado filtrado; los totales globales no aplican filtros. La búsqueda recorre nombres, correo y roles sin distinguir mayúsculas ni tildes, y el listado se ordena del más reciente al más antiguo. Los parámetros inválidos responden `400`.
 
-El resto de endpoints de `/api/usuarios` son `GET/{id}`, `POST`, `PUT/{id}`, `PUT/{id}/roles` y `PATCH /{id}/activo/{true|false}`. El `id` es un UUID (`Guid`). El JSON de un usuario usa `id`, `primerNombre`, `segundoNombre`, `primerApellido`, `segundoApellido`, `correoElectronico`, `activo`, `fechaCreacionUtc` y `roles`; `segundoNombre` y `segundoApellido` pueden ser `null`. `POST` crea al usuario activo y exige `contrasena`; la contraseña se guarda como hash en la columna `Contrasena` y nunca se devuelve. `PATCH /{id}/activo/{true|false}` es la única forma de activar o desactivar, y conserva el registro.
+El resto de endpoints de `/api/usuarios` son `GET/{id}`, `POST`, `PUT/{id}`, `PUT/{id}/roles` y `PATCH /{id}/activo/{true|false}`. El `id` es un UUID (`Guid`). El JSON de un usuario usa `id`, `primerNombre`, `segundoNombre`, `primerApellido`, `segundoApellido`, `correoElectronico`, `activo`, `fechaCreacionUtc`, `roles`, `consejoSeccionalId`, `consejoSeccionalNombre`, `despachoId` y `despachoNombre`; `segundoNombre`, `segundoApellido`, `consejoSeccionalId`, `consejoSeccionalNombre`, `despachoId` y `despachoNombre` pueden ser `null`. `POST` crea al usuario activo y exige `contrasena`; la contraseña se guarda como hash en la columna `Contrasena` y nunca se devuelve. `PATCH /{id}/activo/{true|false}` es la única forma de activar o desactivar, y conserva el registro.
 
-Un usuario puede tener varios roles. `POST` y `PUT/{id}` aceptan `roles` opcional con GUIDs de roles activos: si un rol no existe o está inactivo responden `400` y no modifican nada. En `POST`, omitir `roles` crea el usuario sin roles. En `PUT/{id}`, omitir `roles` deja los roles igual, `[]` quita todos y una lista los reemplaza. Para cambiar solo los roles sin reenviar los datos del usuario usa `PUT /api/usuarios/{id}/roles` con el cuerpo `{"roles":["<guid>","<guid>"]}`. Ninguna de estas operaciones puede dejar el sistema sin un usuario activo con el rol `Administrador del sistema`.
+Un usuario puede tener varios roles. `POST` y `PUT/{id}` aceptan `roles` opcional con GUIDs de roles activos: si un rol no existe o está inactivo responden `400` y no modifican nada. En `POST`, omitir `roles` crea el usuario sin roles. En `PUT/{id}`, omitir `roles` deja los roles igual, `[]` quita todos y una lista los reemplaza. Para cambiar solo los roles sin reenviar los datos del usuario usa `PUT /api/usuarios/{id}/roles` con el cuerpo `{"roles":["<guid>","<guid>"],"consejoSeccionalId":"<guid>","despachoId":"<guid>"}`; `consejoSeccionalId` y `despachoId` son opcionales y, si se omiten, conservan el valor actual. Ninguna de estas operaciones puede dejar el sistema sin un usuario activo con el rol `Administrador del sistema`.
+
+El consejo seccional es obligatorio para los roles `Administrador del Consejo Seccional` y `Administrador del Despacho`. El despacho es obligatorio solo para `Administrador del Despacho`, debe estar activo y pertenecer al consejo seleccionado. Un despacho solo puede estar asignado a un usuario, incluso si ese usuario está inactivo; el índice único filtrado `UX_Usuarios_DespachoId` impide duplicados. Al quitar el rol de despacho, el despacho se limpia; el consejo se limpia cuando no queda ningún rol que lo exija. Los estados de validación responden `400` o `409` con un mensaje en español.
 
 Los roles se administran con `GET /api/roles`, `POST /api/roles` y `PATCH /api/roles/{id}/activo/{true|false}`. El catálogo del sistema es `Administrador del sistema`, `Administrador de la UDAE`, `Administrador del Consejo Seccional`, `Administrador del Despacho`, `Consulta` y `Reportes`; estos roles no pueden desactivarse. Un rol personalizado solo se desactiva si no tiene usuarios asignados.
 
@@ -112,6 +114,7 @@ El estado (`CREADO`, `MODIFICADO`, `TRASLADADO` o `SUPRIMIDO`) lo envía el fron
 
 Endpoints:
 - `GET /api/despachos`: lista paginada (`pagina`, `tamano`, `busqueda` por código o nombre, `estado` con `todos`, `activos` o `inactivos`). Roles: `Administrador de la UDAE`, `Consulta` y `Administrador del sistema`.
+- `GET /api/despachos/opciones?consejoSeccionalId={guid}&usuarioId={guid}`: devuelve los despachos activos disponibles del consejo, ordenados por código, como `[{ id, codigo, nombre }]`. Omite los despachos ya asignados a otro administrador; `usuarioId` es opcional y conserva el despacho del usuario que se edita. Mismos roles de lectura.
 - `GET /api/despachos/{id}`: mismos roles de lectura.
 - `POST /api/despachos`: crea un despacho (`201`). Solo `Administrador de la UDAE`.
 - `PUT /api/despachos/{id}`: actualiza los datos. Solo `Administrador de la UDAE`.
@@ -119,16 +122,41 @@ Endpoints:
 
 Respuestas de error: `400` si una relación no existe o está inactiva, `404` si el despacho no existe y `409` si el código ya pertenece a otro despacho.
 
+## Medidas de descongestión
+
+Una medida agrupa un acuerdo, sus archivos y una o más distribuciones de procesos entre despachos del consejo seccional. El administrador de cada despacho se obtiene del usuario activo con rol `Administrador del Despacho` que tiene asignado ese `DespachoId`; no existe una asignación de administradores por medida. La tabla `MedidasAdministradores` fue eliminada.
+
+- `GET /api/medidas/opciones`: devuelve los despachos activos del consejo con su administrador actual, activo o inactivo:
+  `{ id, codigo, nombre, tieneAdministrador, administrador: { id, primerNombre, segundoNombre, primerApellido, segundoApellido, correoElectronico, activo } | null }`.
+- `POST /api/medidas` y `PUT /api/medidas/{id}`: rechazan la operación con `400` si algún despacho de la distribución no tiene un administrador activo.
+- `GET /api/medidas/{id}`: devuelve `administradores` derivados del usuario asignado a cada despacho, con su estado `activo`.
+- `POST /api/medidas/{id}/notificar`: exige que todos los despachos involucrados tengan un administrador activo con correo; si falta alguno, responde `409` y no cambia el estado.
+- `POST /api/medidas/solicitud-administrador-despacho`: con rol `Administrador del Consejo Seccional`, envía a todos los administradores del sistema activos un correo para crear, activar o cambiar el administrador de un despacho del consejo. Cuerpo:
+  ```json
+  {
+    "despachoId": "<guid>",
+    "tipo": "Creacion",
+    "nuevoAdministrador": {
+      "primerNombre": "...",
+      "segundoNombre": null,
+      "primerApellido": "...",
+      "segundoApellido": null,
+      "correoElectronico": "..."
+    }
+  }
+  ```
+  `tipo` puede ser `Creacion` o `Cambio`. Responde `409` si el despacho ya tiene administrador activo para una creación, si un cambio no tiene administrador actual o si el nuevo administrador es igual al actual. Si el correo propuesto ya existe, la solicitud se envía con un aviso. Cada solicitud se guarda en `SolicitudesAdministradorDespacho` para auditoría, con `CorreoEnviado` para indicar si el correo salió correctamente.
+
 ## Procesos de descongestión (despacho origen)
 
-Los procesos los registra el `Administrador del Despacho` que el Consejo Seccional asignó como administrador del **despacho origen** en una distribución de la medida. El rol `Administrador del sistema` no basta por sí solo. Solo se pueden seleccionar medidas activas, en estado `Notificada` y no vencidas.
+Los procesos los registra el usuario con rol `Administrador del Despacho` que tiene asignado el **despacho origen**. El rol `Administrador del sistema` no basta por sí solo. Solo se pueden seleccionar medidas activas, en estado `Notificada` y no vencidas.
 
 El cupo se controla por distribución origen→destino: cada proceso se asocia a una `MedidaDistribucion` y no puede superar sus `ProcesosAutorizados`. El envío es por lotes y puede ser parcial. Un proceso enviado queda bloqueado para edición y eliminación.
 
 Endpoints:
 
-- `GET /api/procesos/despachos`: despachos origen que el usuario administra en alguna medida, para mostrar su información.
-- `GET /api/procesos/medidas`: medidas donde el usuario administra un despacho origen, con su resumen, destinos, cupos y administradores.
+- `GET /api/procesos/despachos`: despacho asignado al usuario, si aparece como origen en alguna medida, para mostrar su información.
+- `GET /api/procesos/medidas`: medidas donde el despacho del usuario aparece como origen, con su resumen, destinos, cupos y administradores derivados del usuario.
 - `GET /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/procesos`: página de procesos con búsqueda por código, demandante o demandado.
 - `GET /api/procesos/{id}`: detalle del proceso con sus partes y datos de envío.
 - `POST /api/procesos/medidas/{medidaId}/despachos/{despachoOrigenId}/procesos`: registra un proceso pendiente.
@@ -143,8 +171,8 @@ Reglas principales:
 - La fecha de última actuación no puede ser futura.
 - Se exige al menos un demandante y un demandado. Para persona natural son obligatorios primer nombre y primer apellido; para persona jurídica, la razón social. Todas las partes requieren correo válido.
 - Los procesos nuevos quedan en estado `Pendiente`; el envío los pasa a `Enviado` con fecha y usuario.
-- El envío exige que el despacho destino tenga un administrador activo con correo en la medida.
+- El envío exige que el despacho destino tenga un usuario activo con rol de administrador y correo.
 - La notificación se envía al administrador del destino con copia a los administradores activos del Consejo Seccional. Si falla el SMTP, los procesos no se marcan como enviados y se puede reintentar.
-- Si una medida ya tiene procesos, no se pueden cambiar sus distribuciones ni sus administradores; los demás datos de la medida se pueden actualizar. El backend responde `409` si el plan cambia.
+- Si una medida ya tiene procesos, no se puede cambiar su distribución; los demás datos de la medida se pueden actualizar. El backend responde `409` si el plan cambia.
 
 Respuestas de error: `400` por datos inválidos, `403` si el usuario no administra el despacho origen, `404` si la medida o el proceso no existen, `409` por cupo completo, código repetido, medida no disponible, proceso ya enviado o destino sin administrador, y `502` si falla el correo. La eliminación de procesos pendientes es lógica: se conserva el registro con `Activo = 0`.

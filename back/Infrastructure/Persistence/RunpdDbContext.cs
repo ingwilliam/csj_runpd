@@ -110,9 +110,10 @@ public sealed class RunpdDbContext(DbContextOptions<RunpdDbContext> options) : D
     public DbSet<MedidaDistribucion> MedidasDistribuciones => Set<MedidaDistribucion>();
 
     /// <summary>
-    /// Obtiene los administradores de despacho asignados a cada medida.
+    /// Obtiene las solicitudes de creación o cambio de administradores de despacho.
     /// </summary>
-    public DbSet<MedidaAdministrador> MedidasAdministradores => Set<MedidaAdministrador>();
+    public DbSet<SolicitudAdministradorDespacho> SolicitudesAdministradorDespacho =>
+        Set<SolicitudAdministradorDespacho>();
 
     /// <summary>
     /// Obtiene los procesos registrados por los despachos origen dentro de las medidas.

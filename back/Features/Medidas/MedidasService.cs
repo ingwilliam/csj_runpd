@@ -1,5 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Runpd.Api.Features.Autenticacion.Correo;
 using Runpd.Api.Features.Medidas.Contracts;
 using Runpd.Api.Features.Procesos;
@@ -22,6 +23,7 @@ public sealed class MedidasService
     private readonly RunpdDbContext _contexto;
     private readonly AlmacenArchivosMedida _almacenArchivos;
     private readonly IServicioCorreo _servicioCorreo;
+    private readonly ILogger<MedidasService> _logger;
 
     /// <summary>
     /// Inicializa el servicio de medidas.
@@ -29,15 +31,21 @@ public sealed class MedidasService
     /// <param name="contexto">Contexto de acceso a la base de datos.</param>
     /// <param name="almacenArchivos">Almacén que valida y guarda los archivos de las medidas.</param>
     /// <param name="servicioCorreo">Servicio para enviar correos de notificación.</param>
-    public MedidasService(RunpdDbContext contexto, AlmacenArchivosMedida almacenArchivos, IServicioCorreo servicioCorreo)
+    /// <param name="logger">Registro de eventos del servicio.</param>
+    public MedidasService(
+        RunpdDbContext contexto,
+        AlmacenArchivosMedida almacenArchivos,
+        IServicioCorreo servicioCorreo,
+        ILogger<MedidasService> logger)
     {
         _contexto = contexto;
         _almacenArchivos = almacenArchivos;
         _servicioCorreo = servicioCorreo;
+        _logger = logger;
     }
 
     /// <summary>
-    /// Obtiene los despachos activos y los administradores de despacho del consejo seccional del usuario.
+    /// Obtiene los despachos activos del consejo seccional del usuario y si tienen administrador.
     /// Solo se listan los del mismo consejo, para que la medida no mezcle consejos.
     /// </summary>
     /// <param name="usuarioId">Usuario autenticado que va a registrar la medida.</param>
@@ -60,27 +68,48 @@ public sealed class MedidasService
                 on despacho.MunicipioId equals municipio.Id
             where despacho.Activo && municipio.ConsejoSeccionalId == consejo
             orderby despacho.Codigo
-            select new OpcionDespachoMedida(despacho.Id, despacho.Codigo, despacho.Nombre))
+            select despacho)
             .ToListAsync(tokenCancelacion);
 
-        // Paso 3: solo se ofrecen usuarios activos con rol de Administrador del Despacho del mismo consejo.
-        var usuarios = await _contexto.Usuarios
+        // Paso 3: obtener el usuario asignado a cada despacho, activo o inactivo.
+        var idsDespachos = despachos.Select(despacho => despacho.Id).ToList();
+        var usuariosAsignados = await _contexto.Usuarios
             .AsNoTracking()
-            .Where(usuario => usuario.Activo
+            .Where(usuario => usuario.DespachoId != null
+                && idsDespachos.Contains(usuario.DespachoId.Value)
                 && usuario.ConsejoSeccionalId == consejo
-                && usuario.Roles.Any(asignacion => asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
-            .OrderBy(usuario => usuario.PrimerApellido)
-            .ThenBy(usuario => usuario.PrimerNombre)
-            .Select(usuario => new OpcionUsuarioMedida(
-                usuario.Id,
-                usuario.PrimerNombre,
-                usuario.SegundoNombre,
-                usuario.PrimerApellido,
-                usuario.SegundoApellido,
-                usuario.CorreoElectronico))
+                && usuario.Roles.Any(asignacion =>
+                    asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
             .ToListAsync(tokenCancelacion);
 
-        return new OpcionesMedidaResponse(despachos, usuarios);
+        var administradores = usuariosAsignados
+            .Where(usuario => usuario.DespachoId is not null)
+            .ToDictionary(usuario => usuario.DespachoId!.Value);
+
+        var opciones = despachos
+            .Select(despacho =>
+            {
+                var administrador = administradores.GetValueOrDefault(despacho.Id);
+
+                return new OpcionDespachoMedida(
+                    despacho.Id,
+                    despacho.Codigo,
+                    despacho.Nombre,
+                    administrador?.Activo == true,
+                    administrador is null
+                        ? null
+                        : new OpcionAdministradorDespacho(
+                            administrador.Id,
+                            administrador.PrimerNombre,
+                            administrador.SegundoNombre,
+                            administrador.PrimerApellido,
+                            administrador.SegundoApellido,
+                            administrador.CorreoElectronico,
+                            administrador.Activo));
+            })
+            .ToList();
+
+        return new OpcionesMedidaResponse(opciones);
     }
 
     /// <summary>
@@ -223,21 +252,14 @@ public sealed class MedidasService
             .Select(consejo => consejo.Nombre)
             .SingleAsync(tokenCancelacion);
 
-        // Paso 2: cargar las filas hijas como entidades, sin proyecciones complejas.
+        // Paso 2: cargar las distribuciones y los despachos involucrados.
         var distribucionesEntidad = await _contexto.MedidasDistribuciones
             .AsNoTracking()
             .Where(distribucion => distribucion.MedidaId == id)
             .ToListAsync(tokenCancelacion);
 
-        var administradoresEntidad = await _contexto.MedidasAdministradores
-            .AsNoTracking()
-            .Where(administrador => administrador.MedidaId == id)
-            .ToListAsync(tokenCancelacion);
-
-        // Paso 3: cargar los despachos y usuarios referenciados, y armar la respuesta en memoria.
         var idsDespachos = distribucionesEntidad
             .SelectMany(distribucion => new[] { distribucion.DespachoOrigenId, distribucion.DespachoDestinoId })
-            .Concat(administradoresEntidad.Select(administrador => administrador.DespachoId))
             .Distinct()
             .ToList();
 
@@ -246,11 +268,14 @@ public sealed class MedidasService
             .Where(despacho => idsDespachos.Contains(despacho.Id))
             .ToDictionaryAsync(despacho => despacho.Id, tokenCancelacion);
 
-        var idsUsuarios = administradoresEntidad.Select(administrador => administrador.UsuarioId).Distinct().ToList();
-        var usuarios = await _contexto.Usuarios
+        // Paso 3: los administradores se derivan del usuario asignado a cada despacho.
+        var administradoresEntidad = await _contexto.Usuarios
             .AsNoTracking()
-            .Where(usuario => idsUsuarios.Contains(usuario.Id))
-            .ToDictionaryAsync(usuario => usuario.Id, tokenCancelacion);
+            .Where(usuario => usuario.DespachoId != null
+                && idsDespachos.Contains(usuario.DespachoId.Value)
+                && usuario.Roles.Any(asignacion =>
+                    asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
+            .ToListAsync(tokenCancelacion);
 
         var distribuciones = distribucionesEntidad
             .Select(distribucion => new DistribucionMedidaResponse(
@@ -265,16 +290,17 @@ public sealed class MedidasService
             .ToList();
 
         var administradores = administradoresEntidad
-            .Select(administrador => new AdministradorMedidaResponse(
-                administrador.DespachoId,
-                despachos[administrador.DespachoId].Codigo,
-                despachos[administrador.DespachoId].Nombre,
-                usuarios[administrador.UsuarioId].PrimerNombre,
-                usuarios[administrador.UsuarioId].SegundoNombre,
-                usuarios[administrador.UsuarioId].PrimerApellido,
-                usuarios[administrador.UsuarioId].SegundoApellido,
-                usuarios[administrador.UsuarioId].CorreoElectronico,
-                administrador.UsuarioId))
+            .Select(usuario => new AdministradorMedidaResponse(
+                usuario.DespachoId!.Value,
+                despachos[usuario.DespachoId.Value].Codigo,
+                despachos[usuario.DespachoId.Value].Nombre,
+                usuario.PrimerNombre,
+                usuario.SegundoNombre,
+                usuario.PrimerApellido,
+                usuario.SegundoApellido,
+                usuario.CorreoElectronico,
+                usuario.Id,
+                usuario.Activo))
             .OrderBy(administrador => administrador.DespachoCodigo)
             .ToList();
 
@@ -299,12 +325,12 @@ public sealed class MedidasService
     }
 
     /// <summary>
-    /// Actualiza una medida del consejo del usuario: datos, archivos opcionales, distribuciones y administradores.
+    /// Actualiza una medida del consejo del usuario: datos, archivos opcionales y distribuciones.
     /// Un archivo que no se envía conserva el actual. No se edita una medida anulada.
     /// </summary>
     /// <param name="usuarioId">Usuario autenticado.</param>
     /// <param name="id">Identificador de la medida.</param>
-    /// <param name="solicitud">Nuevos datos, archivos opcionales, distribuciones y administradores.</param>
+    /// <param name="solicitud">Nuevos datos, archivos opcionales y distribuciones.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
     /// <returns>El resultado con la medida actualizada o el motivo del rechazo.</returns>
     public async Task<ResultadoMedida> ActualizarAsync(
@@ -342,12 +368,18 @@ public sealed class MedidasService
             return new ResultadoMedida(EstadoOperacionMedida.ArchivoInvalido, null);
         }
 
-        if (!AdministradoresCorrespondenADistribucion(solicitud))
+        var despachosSinAdministrador = await ObtenerDespachosSinAdministradorAsync(
+            solicitud.Distribuciones.SelectMany(distribucion =>
+                new[] { distribucion.DespachoOrigenId, distribucion.DespachoDestinoId }),
+            entidad.ConsejoSeccionalId,
+            tokenCancelacion);
+
+        if (despachosSinAdministrador.Count > 0)
         {
-            return new ResultadoMedida(EstadoOperacionMedida.AdministradoresInvalidos, null);
+            return new ResultadoMedida(EstadoOperacionMedida.DespachoSinAdministrador, null);
         }
 
-        // Una medida con procesos registrados conserva su plan de distribución y sus administradores.
+        // Una medida con procesos registrados conserva su plan de distribución.
         var tieneProcesos = await TieneProcesosAsync(entidad.Id, tokenCancelacion);
         if (tieneProcesos && !await PlanDistribucionSinCambiosAsync(entidad.Id, solicitud, tokenCancelacion))
         {
@@ -486,33 +518,10 @@ public sealed class MedidasService
             return false;
         }
 
-        var administradoresActuales = await _contexto.MedidasAdministradores
-            .AsNoTracking()
-            .Where(administrador => administrador.MedidaId == medidaId)
-            .Select(administrador => new { administrador.DespachoId, administrador.UsuarioId })
-            .ToListAsync(tokenCancelacion);
-
-        var administradoresSolicitados = solicitud.Administradores
-            .Select(administrador => new { administrador.DespachoId, administrador.UsuarioId })
-            .ToList();
-
-        if (administradoresActuales.Count != administradoresSolicitados.Count)
-        {
-            return false;
-        }
-
-        var administradoresActualesSet = administradoresActuales
-            .Select(administrador => (administrador.DespachoId, administrador.UsuarioId))
-            .ToHashSet();
-
-        var administradoresSolicitadosSet = administradoresSolicitados
-            .Select(administrador => (administrador.DespachoId, administrador.UsuarioId))
-            .ToHashSet();
-
-        return administradoresActualesSet.SetEquals(administradoresSolicitadosSet);
+        return true;
     }
 
-    // Reemplaza las distribuciones y administradores de la medida con los recibidos.
+    // Reemplaza las distribuciones de la medida con las recibidas.
     private async Task ReemplazarHijosAsync(
         Guid medidaId,
         MedidaRequest solicitud,
@@ -522,12 +531,7 @@ public sealed class MedidasService
             .Where(distribucion => distribucion.MedidaId == medidaId)
             .ToListAsync(tokenCancelacion);
 
-        var administradoresActuales = await _contexto.MedidasAdministradores
-            .Where(administrador => administrador.MedidaId == medidaId)
-            .ToListAsync(tokenCancelacion);
-
         _contexto.MedidasDistribuciones.RemoveRange(distribucionesActuales);
-        _contexto.MedidasAdministradores.RemoveRange(administradoresActuales);
 
         _contexto.MedidasDistribuciones.AddRange(solicitud.Distribuciones.Select(distribucion =>
             new MedidaDistribucion(
@@ -535,9 +539,6 @@ public sealed class MedidasService
                 distribucion.DespachoOrigenId,
                 distribucion.DespachoDestinoId,
                 distribucion.ProcesosAutorizados)));
-
-        _contexto.MedidasAdministradores.AddRange(solicitud.Administradores.Select(administrador =>
-            new MedidaAdministrador(medidaId, administrador.DespachoId, administrador.UsuarioId)));
     }
 
     // En una actualización el acuerdo es opcional, pero cualquier archivo enviado debe ser válido.
@@ -670,33 +671,35 @@ public sealed class MedidasService
             return new ResultadoMedida(EstadoOperacionMedida.MedidaNotificada, null);
         }
 
-        // Paso 2: cargar distribuciones, administradores, despachos y usuarios de la medida.
+        // Paso 2: cargar distribuciones, despachos y administradores activos de la medida.
         var distribuciones = await _contexto.MedidasDistribuciones
             .AsNoTracking()
             .Where(distribucion => distribucion.MedidaId == id)
             .ToListAsync(tokenCancelacion);
 
-        var administradores = await _contexto.MedidasAdministradores
-            .AsNoTracking()
-            .Where(administrador => administrador.MedidaId == id)
-            .ToListAsync(tokenCancelacion);
-
         var idsDespachos = distribuciones
-            .SelectMany(d => new[] { d.DespachoOrigenId, d.DespachoDestinoId })
-            .Concat(administradores.Select(a => a.DespachoId))
+            .SelectMany(distribucion => new[] { distribucion.DespachoOrigenId, distribucion.DespachoDestinoId })
             .Distinct()
             .ToList();
 
         var despachos = await _contexto.Despachos
             .AsNoTracking()
-            .Where(d => idsDespachos.Contains(d.Id))
-            .ToDictionaryAsync(d => d.Id, tokenCancelacion);
+            .Where(despacho => idsDespachos.Contains(despacho.Id))
+            .ToDictionaryAsync(despacho => despacho.Id, tokenCancelacion);
 
-        var idsUsuarios = administradores.Select(a => a.UsuarioId).Distinct().ToList();
-        var usuarios = await _contexto.Usuarios
+        var administradoresEntidad = await _contexto.Usuarios
             .AsNoTracking()
-            .Where(u => idsUsuarios.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, tokenCancelacion);
+            .Where(usuario => usuario.Activo
+                && usuario.DespachoId != null
+                && idsDespachos.Contains(usuario.DespachoId.Value)
+                && usuario.ConsejoSeccionalId == entidad.ConsejoSeccionalId
+                && usuario.Roles.Any(asignacion =>
+                    asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
+            .ToListAsync(tokenCancelacion);
+
+        var administradores = administradoresEntidad
+            .Where(usuario => usuario.DespachoId is not null)
+            .ToDictionary(usuario => usuario.DespachoId!.Value);
 
         // Paso 3: obtener el nombre del consejo seccional.
         var consejoNombre = await _contexto.MaestraConsejosSeccionales
@@ -723,11 +726,8 @@ public sealed class MedidasService
                         d.ProcesosAutorizados))
                     .ToList();
 
-                // Buscar el administrador de este despacho.
-                var admin = administradores.FirstOrDefault(a => a.DespachoId == despachoId);
-                var usuario = admin is not null && usuarios.TryGetValue(admin.UsuarioId, out var u)
-                    ? u
-                    : null;
+                // El administrador actual del despacho se resuelve desde el usuario asignado.
+                var usuario = administradores.GetValueOrDefault(despachoId);
 
                 return new
                 {
@@ -737,8 +737,14 @@ public sealed class MedidasService
                     Correo = usuario?.CorreoElectronico,
                 };
             })
-            .Where(x => !string.IsNullOrWhiteSpace(x.Correo))
             .ToList();
+
+        // Un despacho sin administrador activo o sin correo impide notificar la medida.
+        if (despachosInvolucrados.Count != idsDespachos.Count
+            || despachosInvolucrados.Any(despacho => string.IsNullOrWhiteSpace(despacho.Correo)))
+        {
+            return new ResultadoMedida(EstadoOperacionMedida.AdministradorNoDisponible, null);
+        }
 
         // Paso 5: enviar un correo por despacho, con los datos comunes de la medida y su propia participación.
         // Si un envío falla, la excepción se propaga y la medida no cambia de estado, así que puede reintentarse.
@@ -781,7 +787,244 @@ public sealed class MedidasService
         return new ResultadoMedida(EstadoOperacionMedida.Ok, entidad);
     }
 
-    // Busca una medida rastreada del consejo del usuario. Devuelve el resultado de error si no puede continuar.
+    /// <summary>
+    /// Solicita a los administradores del sistema la creación o el cambio del Administrador del Despacho
+    /// para un despacho del consejo seccional del usuario.
+    /// </summary>
+    /// <param name="usuarioId">Usuario autenticado con rol de Administrador del Consejo Seccional.</param>
+    /// <param name="solicitud">Tipo de solicitud y datos propuestos del nuevo administrador.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    /// <returns>El resultado de la solicitud.</returns>
+    public async Task<ResultadoSolicitudAdministrador> SolicitarAdministradorDespachoAsync(
+        Guid usuarioId,
+        SolicitudAdministradorDespachoRequest solicitud,
+        CancellationToken tokenCancelacion)
+    {
+        var despachoId = solicitud.DespachoId;
+
+        // Paso 1: el solicitante debe estar activo y tener consejo seccional.
+        var usuario = await _contexto.Usuarios
+            .AsNoTracking()
+            .Where(usuarioActual => usuarioActual.Id == usuarioId && usuarioActual.Activo)
+            .Select(usuarioActual => new
+            {
+                usuarioActual.ConsejoSeccionalId,
+                usuarioActual.PrimerNombre,
+                usuarioActual.SegundoNombre,
+                usuarioActual.PrimerApellido,
+                usuarioActual.SegundoApellido,
+                usuarioActual.CorreoElectronico
+            })
+            .SingleOrDefaultAsync(tokenCancelacion);
+
+        if (usuario is null || usuario.ConsejoSeccionalId is not Guid consejoSeccionalId)
+        {
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.UsuarioSinConsejo);
+        }
+
+        // Paso 2: el despacho debe existir, estar activo y pertenecer al consejo del usuario.
+        var despacho = await (
+            from despachoActual in _contexto.Despachos.AsNoTracking()
+            join municipio in _contexto.MaestraMunicipios.AsNoTracking()
+                on despachoActual.MunicipioId equals municipio.Id
+            where despachoActual.Id == despachoId
+            select new
+            {
+                despachoActual.Id,
+                despachoActual.Codigo,
+                despachoActual.Nombre,
+                despachoActual.Activo,
+                municipio.ConsejoSeccionalId
+            })
+            .SingleOrDefaultAsync(tokenCancelacion);
+
+        if (despacho is null || !despacho.Activo)
+        {
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.DespachoNoEncontrado);
+        }
+
+        if (despacho.ConsejoSeccionalId != consejoSeccionalId)
+        {
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.DespachoFueraDelConsejo);
+        }
+
+        // Paso 3: normalizar y validar los datos propuestos.
+        var nuevoPrimerNombre = solicitud.NuevoAdministrador.PrimerNombre.Trim();
+        var nuevoSegundoNombre = NormalizarTextoOpcional(solicitud.NuevoAdministrador.SegundoNombre);
+        var nuevoPrimerApellido = solicitud.NuevoAdministrador.PrimerApellido.Trim();
+        var nuevoSegundoApellido = NormalizarTextoOpcional(solicitud.NuevoAdministrador.SegundoApellido);
+        var nuevoCorreo = NormalizarCorreoElectronico(solicitud.NuevoAdministrador.CorreoElectronico);
+
+        if (string.IsNullOrWhiteSpace(nuevoPrimerNombre)
+            || string.IsNullOrWhiteSpace(nuevoPrimerApellido)
+            || string.IsNullOrWhiteSpace(nuevoCorreo))
+        {
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.DatosInvalidos);
+        }
+
+        // Paso 4: obtener el administrador actual y validar el tipo de solicitud.
+        var actual = await _contexto.Usuarios
+            .AsNoTracking()
+            .Where(usuarioActual => usuarioActual.DespachoId == despachoId
+                && usuarioActual.ConsejoSeccionalId == consejoSeccionalId
+                && usuarioActual.Roles.Any(asignacion =>
+                    asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
+            .Select(usuarioActual => new
+            {
+                usuarioActual.Id,
+                usuarioActual.PrimerNombre,
+                usuarioActual.SegundoNombre,
+                usuarioActual.PrimerApellido,
+                usuarioActual.SegundoApellido,
+                usuarioActual.CorreoElectronico,
+                usuarioActual.Activo
+            })
+            .SingleOrDefaultAsync(tokenCancelacion);
+
+        if (solicitud.Tipo == TipoSolicitudAdministrador.Creacion)
+        {
+            if (actual is { Activo: true })
+            {
+                return new ResultadoSolicitudAdministrador(
+                    EstadoSolicitudAdministrador.DespachoConAdministrador);
+            }
+        }
+        else
+        {
+            if (actual is null)
+            {
+                return new ResultadoSolicitudAdministrador(
+                    EstadoSolicitudAdministrador.SinAdministradorActual);
+            }
+
+            if (string.Equals(nuevoCorreo, actual.CorreoElectronico, StringComparison.OrdinalIgnoreCase))
+            {
+                return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.SinCambios);
+            }
+        }
+
+        // Paso 5: informar si el correo propuesto ya pertenece a un usuario.
+        var correoExiste = await _contexto.Usuarios
+            .AsNoTracking()
+            .AnyAsync(
+                usuarioActual => usuarioActual.CorreoElectronico == nuevoCorreo,
+                tokenCancelacion);
+
+        // Paso 6: destinatarios: todos los Administradores del sistema activos.
+        var correos = await (
+            from usuarioActual in _contexto.Usuarios.AsNoTracking()
+            join asignacion in _contexto.UsuariosRoles.AsNoTracking()
+                on usuarioActual.Id equals asignacion.UsuarioId
+            join rol in _contexto.Roles.AsNoTracking()
+                on asignacion.RolId equals rol.Id
+            where usuarioActual.Activo && rol.Nombre == RolesConocidos.AdministradorDelSistema
+            select usuarioActual.CorreoElectronico)
+            .Distinct()
+            .ToListAsync(tokenCancelacion);
+
+        correos = correos
+            .Where(correo => !string.IsNullOrWhiteSpace(correo))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (correos.Count == 0)
+        {
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.SinAdministradoresDelSistema);
+        }
+
+        var consejoNombre = await _contexto.MaestraConsejosSeccionales
+            .AsNoTracking()
+            .Where(consejo => consejo.Id == consejoSeccionalId)
+            .Select(consejo => consejo.Nombre)
+            .SingleAsync(tokenCancelacion);
+
+        var solicitante = ConstruirNombreCompleto(
+            usuario.PrimerNombre,
+            usuario.SegundoNombre,
+            usuario.PrimerApellido,
+            usuario.SegundoApellido);
+
+        // Paso 7: registrar la solicitud para auditoría antes de enviar el correo.
+        var entidad = new SolicitudAdministradorDespacho(
+            despachoId,
+            consejoSeccionalId,
+            solicitud.Tipo,
+            usuarioId,
+            actual?.Id,
+            nuevoPrimerNombre,
+            nuevoSegundoNombre,
+            nuevoPrimerApellido,
+            nuevoSegundoApellido,
+            nuevoCorreo);
+
+        _contexto.SolicitudesAdministradorDespacho.Add(entidad);
+        await _contexto.SaveChangesAsync(tokenCancelacion);
+
+        var datos = new DatoSolicitudAdministradorDespacho(
+            consejoNombre,
+            despacho.Codigo,
+            despacho.Nombre,
+            solicitante,
+            usuario.CorreoElectronico,
+            solicitud.Tipo == TipoSolicitudAdministrador.Cambio,
+            actual is null
+                ? null
+                : ConstruirNombreCompleto(
+                    actual.PrimerNombre,
+                    actual.SegundoNombre,
+                    actual.PrimerApellido,
+                    actual.SegundoApellido),
+            actual?.CorreoElectronico,
+            actual?.Activo,
+            ConstruirNombreCompleto(
+                nuevoPrimerNombre,
+                nuevoSegundoNombre,
+                nuevoPrimerApellido,
+                nuevoSegundoApellido),
+            nuevoCorreo,
+            correoExiste,
+            DateTime.UtcNow);
+
+        try
+        {
+            await _servicioCorreo.EnviarSolicitudAdministradorDespachoAsync(
+                correos,
+                datos,
+                tokenCancelacion);
+
+            entidad.MarcarCorreoEnviado();
+            await _contexto.SaveChangesAsync(tokenCancelacion);
+        }
+        catch (Exception excepcion)
+        {
+            _logger.LogError(
+                excepcion,
+                "No se pudo enviar la solicitud de administrador para el despacho {DespachoId}.",
+                despachoId);
+            return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.ErrorEnvioCorreo);
+        }
+
+        _logger.LogInformation(
+            "El usuario {UsuarioId} solicitó el {Tipo} del administrador para el despacho {DespachoId}.",
+            usuarioId,
+            solicitud.Tipo,
+            despachoId);
+
+        return new ResultadoSolicitudAdministrador(EstadoSolicitudAdministrador.Ok);
+    }
+
+    // Arma el nombre completo a partir de los campos no vacíos.
+    private static string ConstruirNombreCompleto(
+        string primerNombre,
+        string? segundoNombre,
+        string primerApellido,
+        string? segundoApellido)
+    {
+        return string.Join(
+            " ",
+            new[] { primerNombre, segundoNombre, primerApellido, segundoApellido }
+                .Where(valor => !string.IsNullOrWhiteSpace(valor)));
+    }
     private async Task<(MedidaDescongestion? Medida, ResultadoMedida? Estado)> BuscarMedidaDelConsejoAsync(
         Guid usuarioId,
         Guid id,
@@ -815,12 +1058,34 @@ public sealed class MedidasService
             .SingleOrDefaultAsync(tokenCancelacion);
     }
 
+    // Obtiene los despachos que no tienen un usuario activo con rol de Administrador del Despacho.
+    private async Task<HashSet<Guid>> ObtenerDespachosSinAdministradorAsync(
+        IEnumerable<Guid> idsDespachos,
+        Guid consejoSeccionalId,
+        CancellationToken tokenCancelacion)
+    {
+        var ids = idsDespachos.Distinct().ToList();
+        var administrados = await _contexto.Usuarios
+            .AsNoTracking()
+            .Where(usuario => usuario.Activo
+                && usuario.DespachoId != null
+                && ids.Contains(usuario.DespachoId.Value)
+                && usuario.ConsejoSeccionalId == consejoSeccionalId
+                && usuario.Roles.Any(asignacion =>
+                    asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
+            .Select(usuario => usuario.DespachoId!.Value)
+            .Distinct()
+            .ToListAsync(tokenCancelacion);
+
+        return ids.Except(administrados).ToHashSet();
+    }
+
     /// <summary>
-    /// Crea una medida de descongestión en estado "Creada", con sus distribuciones y administradores de despacho.
+    /// Crea una medida de descongestión en estado "Creada", con sus distribuciones de procesos.
     /// El consejo seccional de la medida es el del usuario autenticado.
     /// </summary>
     /// <param name="usuarioId">Usuario autenticado que registra la medida.</param>
-    /// <param name="solicitud">Datos de la medida, archivos, distribuciones y administradores.</param>
+    /// <param name="solicitud">Datos de la medida, archivos y distribuciones.</param>
     /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
     /// <returns>El resultado con la medida creada o el motivo del rechazo.</returns>
     /// <exception cref="IOException">Si no se pueden guardar los archivos en la carpeta configurada.</exception>
@@ -860,9 +1125,15 @@ public sealed class MedidasService
             return new ResultadoMedida(EstadoOperacionMedida.ArchivoInvalido, null);
         }
 
-        if (!AdministradoresCorrespondenADistribucion(solicitud))
+        var despachosSinAdministrador = await ObtenerDespachosSinAdministradorAsync(
+            solicitud.Distribuciones.SelectMany(distribucion =>
+                new[] { distribucion.DespachoOrigenId, distribucion.DespachoDestinoId }),
+            consejoSeccionalId,
+            tokenCancelacion);
+
+        if (despachosSinAdministrador.Count > 0)
         {
-            return new ResultadoMedida(EstadoOperacionMedida.AdministradoresInvalidos, null);
+            return new ResultadoMedida(EstadoOperacionMedida.DespachoSinAdministrador, null);
         }
 
         // Paso 3: guardar los archivos y persistir la medida. Si no queda guardada, se eliminan los archivos.
@@ -899,27 +1170,6 @@ public sealed class MedidasService
             _almacenArchivos.Eliminar(archivosGuardados);
             throw;
         }
-    }
-
-    // Cada despacho de la distribución (origen o destino) debe tener exactamente un administrador,
-    // y los administradores solo pueden asignarse a despachos de la distribución.
-    private static bool AdministradoresCorrespondenADistribucion(MedidaRequest solicitud)
-    {
-        var despachosDistribucion = solicitud.Distribuciones
-            .SelectMany(distribucion => new[] { distribucion.DespachoOrigenId, distribucion.DespachoDestinoId })
-            .ToHashSet();
-
-        var despachosAdministrados = solicitud.Administradores
-            .Select(administrador => administrador.DespachoId)
-            .ToList();
-
-        // Un despacho no puede tener dos administradores en la misma medida.
-        if (despachosAdministrados.Count != despachosAdministrados.ToHashSet().Count)
-        {
-            return false;
-        }
-
-        return despachosDistribucion.SetEquals(despachosAdministrados);
     }
 
     // Verifica que el acuerdo esté presente y que los archivos opcionales, si llegan, sean válidos.
@@ -965,9 +1215,6 @@ public sealed class MedidasService
                 distribucion.DespachoDestinoId,
                 distribucion.ProcesosAutorizados)));
 
-        _contexto.MedidasAdministradores.AddRange(solicitud.Administradores.Select(administrador =>
-            new MedidaAdministrador(medida.Id, administrador.DespachoId, administrador.UsuarioId)));
-
         try
         {
             await _contexto.SaveChangesAsync(tokenCancelacion);
@@ -991,6 +1238,11 @@ public sealed class MedidasService
     private static string? NormalizarTextoOpcional(string? texto)
     {
         return string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+    }
+
+    private static string NormalizarCorreoElectronico(string correo)
+    {
+        return correo.Trim().ToLowerInvariant();
     }
 
     private static bool EsViolacionDeIndiceUnico(DbUpdateException excepcion)

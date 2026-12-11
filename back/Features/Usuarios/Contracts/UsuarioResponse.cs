@@ -14,6 +14,8 @@ namespace Runpd.Api.Features.Usuarios.Contracts;
 /// <param name="Roles">Roles activos asignados al usuario.</param>
 /// <param name="ConsejoSeccionalId">Identificador del consejo seccional, si el usuario lo tiene.</param>
 /// <param name="ConsejoSeccionalNombre">Nombre del consejo seccional, si el usuario lo tiene.</param>
+/// <param name="DespachoId">Identificador del despacho, si el usuario lo tiene.</param>
+/// <param name="DespachoNombre">Nombre del despacho, si el usuario lo tiene.</param>
 public sealed record UsuarioResponse(
     Guid Id,
     string PrimerNombre,
@@ -25,4 +27,6 @@ public sealed record UsuarioResponse(
     DateTime FechaCreacionUtc,
     IReadOnlyCollection<RolAsignadoResponse> Roles,
     Guid? ConsejoSeccionalId,
-    string? ConsejoSeccionalNombre);
+    string? ConsejoSeccionalNombre,
+    Guid? DespachoId,
+    string? DespachoNombre);

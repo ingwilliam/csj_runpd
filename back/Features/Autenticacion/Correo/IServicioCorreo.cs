@@ -53,6 +53,17 @@ public interface IServicioCorreo
         IReadOnlyList<string> correosCopia,
         DatoNotificacionProcesos datos,
         CancellationToken tokenCancelacion);
+
+    /// <summary>
+    /// Envía a los administradores del sistema la solicitud de creación de un Administrador del Despacho.
+    /// </summary>
+    /// <param name="correosDestino">Correos de los administradores del sistema.</param>
+    /// <param name="datos">Consejo, despacho y datos del solicitante.</param>
+    /// <param name="tokenCancelacion">Token para cancelar la operación.</param>
+    Task EnviarSolicitudAdministradorDespachoAsync(
+        IReadOnlyList<string> correosDestino,
+        DatoSolicitudAdministradorDespacho datos,
+        CancellationToken tokenCancelacion);
 }
 
 /// <summary>
@@ -161,4 +172,35 @@ public sealed record ProcesoNotificado(
 public sealed record ParteNotificada(
     string Nombre,
     string CorreoElectronico);
+
+/// <summary>
+/// Datos de la solicitud de creación o cambio de un Administrador del Despacho.
+/// </summary>
+/// <param name="ConsejoSeccional">Nombre del consejo seccional.</param>
+/// <param name="CodigoDespacho">Código del despacho.</param>
+/// <param name="NombreDespacho">Nombre del despacho.</param>
+/// <param name="NombreSolicitante">Nombre del administrador del consejo que solicita.</param>
+/// <param name="CorreoSolicitante">Correo del administrador del consejo que solicita.</param>
+/// <param name="EsCambio">Indica si la solicitud es de cambio de administrador.</param>
+/// <param name="NombreAdministradorActual">Nombre del administrador actual, si existe.</param>
+/// <param name="CorreoAdministradorActual">Correo del administrador actual, si existe.</param>
+/// <param name="AdministradorActualActivo">Indica si el administrador actual está activo.</param>
+/// <param name="NombreNuevoAdministrador">Nombre completo propuesto para el nuevo administrador.</param>
+/// <param name="CorreoNuevoAdministrador">Correo propuesto para el nuevo administrador.</param>
+/// <param name="CorreoNuevoYaExiste">Indica si el correo propuesto ya pertenece a un usuario.</param>
+/// <param name="FechaSolicitud">Fecha y hora UTC de la solicitud.</param>
+public sealed record DatoSolicitudAdministradorDespacho(
+    string ConsejoSeccional,
+    string CodigoDespacho,
+    string NombreDespacho,
+    string NombreSolicitante,
+    string CorreoSolicitante,
+    bool EsCambio,
+    string? NombreAdministradorActual,
+    string? CorreoAdministradorActual,
+    bool? AdministradorActualActivo,
+    string NombreNuevoAdministrador,
+    string CorreoNuevoAdministrador,
+    bool CorreoNuevoYaExiste,
+    DateTime FechaSolicitud);
 

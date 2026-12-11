@@ -1,3 +1,4 @@
+using Runpd.Api.Features.Despachos;
 using Runpd.Api.Features.Roles;
 using Runpd.Api.Features.TablasMaestras.ConsejosSeccionales;
 
@@ -94,7 +95,7 @@ public sealed class Usuario
 
     /// <summary>
     /// Obtiene el identificador del consejo seccional al que pertenece el usuario.
-    /// Solo tiene valor cuando el usuario tiene el rol de Administrador del Consejo Seccional.
+    /// Solo tiene valor cuando el usuario tiene un rol que exige consejo.
     /// </summary>
     public Guid? ConsejoSeccionalId { get; private set; }
 
@@ -102,6 +103,17 @@ public sealed class Usuario
     /// Obtiene el consejo seccional asignado al usuario, si lo tiene.
     /// </summary>
     public MaestraConsejoSeccional? ConsejoSeccional { get; private set; }
+
+    /// <summary>
+    /// Obtiene el identificador del despacho que administra el usuario.
+    /// Solo tiene valor cuando el usuario tiene el rol de Administrador del Despacho.
+    /// </summary>
+    public Guid? DespachoId { get; private set; }
+
+    /// <summary>
+    /// Obtiene el despacho asignado al usuario, si lo tiene.
+    /// </summary>
+    public Despacho? Despacho { get; private set; }
 
     /// <summary>
     /// Actualiza los datos editables del usuario. El estado activo solo se cambia con
@@ -162,5 +174,16 @@ public sealed class Usuario
     {
         ConsejoSeccional = consejo;
         ConsejoSeccionalId = consejo?.Id;
+    }
+
+    /// <summary>
+    /// Asigna el despacho del usuario. Pasar <see langword="null"/> lo quita.
+    /// La validación de si el rol lo requiere se hace en el servicio, no aquí.
+    /// </summary>
+    /// <param name="despacho">Despacho activo a asignar, o <see langword="null"/>.</param>
+    public void EstablecerDespacho(Despacho? despacho)
+    {
+        Despacho = despacho;
+        DespachoId = despacho?.Id;
     }
 }
