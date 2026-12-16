@@ -31,7 +31,7 @@ export function ProcesosPagination({
   const hasta = Math.min(pagina * tamano, total);
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-2xl border border-corporativo-azul/10 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-slate-500">
         Mostrando{" "}
         <span className="font-medium text-slate-700">
@@ -86,7 +86,7 @@ function PageLink({
   deshabilitado: boolean;
   children: ReactNode;
 }) {
-  const clases = "flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700";
+  const clases = "flex h-9 w-9 items-center justify-center rounded-lg border border-corporativo-azul/15 bg-white text-slate-700";
 
   if (deshabilitado) {
     return (
@@ -97,7 +97,7 @@ function PageLink({
   }
 
   return (
-    <Link href={href} aria-label={etiqueta} className={`${clases} hover:bg-corporativo-azul/5`}>
+    <Link href={href} aria-label={etiqueta} className={`${clases} hover:border-corporativo-azul/30 hover:bg-corporativo-azul/5`}>
       {children}
     </Link>
   );

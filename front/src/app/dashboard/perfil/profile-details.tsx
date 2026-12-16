@@ -5,6 +5,8 @@ import { RetryButton } from "@/components/retry-button";
 import { BackendError, getPerfilInBackend } from "@/lib/backend/client";
 import type { Perfil } from "@/lib/backend/types";
 import { getSession } from "@/lib/auth/session-claims";
+import { DashboardSummaryCard } from "../dashboard-summary-card";
+import { UserContextSummary } from "../user-context-summary";
 import { PasswordForm } from "./password-form";
 import { ProfileForm } from "./profile-form";
 
@@ -58,7 +60,7 @@ export async function ProfileDetails() {
   );
 }
 
-/** Cabecera con iniciales, nombre completo, correo y roles del usuario. */
+/** Cabecera con iniciales, nombre completo, correo, roles y contexto del usuario. */
 function ProfileHeader({ perfil }: { perfil: Perfil }) {
   const nombreCompleto = [perfil.primerNombre, perfil.segundoNombre, perfil.primerApellido, perfil.segundoApellido]
     .filter(Boolean)
@@ -66,31 +68,15 @@ function ProfileHeader({ perfil }: { perfil: Perfil }) {
   const iniciales = `${perfil.primerNombre.charAt(0)}${perfil.primerApellido.charAt(0)}`.toUpperCase();
 
   return (
-    <header className="relative overflow-hidden rounded-3xl bg-linear-to-br from-corporativo-azul via-corporativo-azul to-corporativo-verde p-8 text-white shadow-xl">
-      <div aria-hidden="true" className="absolute -top-16 -right-10 h-56 w-56 rounded-full bg-corporativo-amarillo/20 blur-3xl" />
-      <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center">
-        <span
-          aria-hidden="true"
-          className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-corporativo-amarillo text-2xl font-bold text-corporativo-azul shadow-lg"
-        >
-          {iniciales || <UserRound className="h-8 w-8" />}
-        </span>
-        <div className="min-w-0 space-y-2">
-          <h1 className="truncate text-2xl font-bold tracking-tight">{nombreCompleto}</h1>
-          <p className="text-white/80">{perfil.correoElectronico}</p>
-          <ul className="flex flex-wrap gap-2 pt-1">
-            {perfil.roles.length > 0 ? (
-              perfil.roles.map((rol) => (
-                <li key={rol} className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur-sm">
-                  {rol}
-                </li>
-              ))
-            ) : (
-              <li className="text-sm text-white/70">Sin roles asignados</li>
-            )}
-          </ul>
-        </div>
-      </div>
-    </header>
+    <DashboardSummaryCard
+      icon={
+        iniciales
+          ? <span className="text-base font-bold">{iniciales}</span>
+          : <UserRound className="h-6 w-6" />
+      }
+      title={nombreCompleto}
+      subtitle={perfil.correoElectronico}
+      context={<UserContextSummary usuario={perfil} variant="light" />}
+    />
   );
 }

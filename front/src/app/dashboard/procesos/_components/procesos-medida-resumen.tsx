@@ -13,7 +13,7 @@ export function ProcesosMedidaResumen({ medida }: { medida: MedidaOrigen }) {
   const faltan = Math.max(0, medida.procesosAutorizados - medida.procesosRegistrados);
 
   return (
-    <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-corporativo-azul/10 bg-[#f8fbff] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <p className="font-semibold text-slate-800">
@@ -71,7 +71,7 @@ export function ProcesosMedidaResumen({ medida }: { medida: MedidaOrigen }) {
           {medida.destinos.map((destino) => (
             <li
               key={destino.distribucionId}
-              className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
+              className="rounded-xl border border-corporativo-azul/10 bg-white p-3 text-sm shadow-sm"
             >
               <p className="font-medium text-slate-800">{destino.nombre}</p>
               <p className="text-xs text-slate-500">

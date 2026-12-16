@@ -19,7 +19,7 @@ export function ProcesosDespachoCard({
 
   if (visibles.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-corporativo-azul/30 bg-white p-6 text-center text-slate-600">
+      <p className="rounded-2xl border border-dashed border-corporativo-azul/20 bg-white/70 p-4 text-center text-sm text-slate-600">
         Su usuario no tiene un despacho origen asignado en ninguna medida.
       </p>
     );
@@ -30,7 +30,7 @@ export function ProcesosDespachoCard({
       {visibles.map((despacho) => (
         <article
           key={despacho.id}
-          className="rounded-2xl border border-corporativo-azul/10 border-l-4 border-l-corporativo-azul bg-white p-5 shadow-sm"
+          className="rounded-2xl border border-corporativo-azul/10 bg-white p-4 shadow-sm"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -38,7 +38,7 @@ export function ProcesosDespachoCard({
                 <Building2 className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate font-semibold text-slate-800">{despacho.nombre}</h2>
+                <h2 className="truncate text-base font-semibold text-slate-800">{despacho.nombre}</h2>
                 <p className="text-sm text-slate-500">
                   Código{" "}
                   <span className="font-mono font-semibold text-corporativo-azul">
@@ -76,7 +76,7 @@ export function ProcesosDespachoCard({
             <Dato
               icono={<Mail className="h-4 w-4" />}
               etiqueta="Consejo Seccional"
-              valor={consejoSeccionalNombre ?? "Según la medida"}
+              valor={consejoSeccionalNombre ?? "No disponible"}
             />
           </dl>
 
@@ -106,8 +106,8 @@ function Dato({
     <div className="flex items-start gap-2">
       <span className="mt-0.5 text-corporativo-azul/70">{icono}</span>
       <div className="min-w-0">
-        <dt className="text-xs text-slate-500">{etiqueta}</dt>
-        <dd className="break-words text-slate-800">{valor || "—"}</dd>
+        <dt className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">{etiqueta}</dt>
+        <dd className="break-words text-sm text-slate-800">{valor || "—"}</dd>
       </div>
     </div>
   );

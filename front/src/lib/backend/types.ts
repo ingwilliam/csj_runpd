@@ -34,6 +34,10 @@ export type Perfil = {
   segundoApellido: string | null;
   correoElectronico: string;
   roles: string[];
+  consejoSeccionalId: string | null;
+  consejoSeccionalNombre: string | null;
+  despachoId: string | null;
+  despachoNombre: string | null;
 };
 
 /** Datos personales editables en PUT /api/autenticacion/perfil. */

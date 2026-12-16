@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { PageContainer } from "@/components/page-container";
 import { DashboardHeader } from "./dashboard-header";
 import { RouteFocus } from "./route-focus";

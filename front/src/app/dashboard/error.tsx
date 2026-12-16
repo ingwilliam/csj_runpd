@@ -18,10 +18,10 @@ export default function DashboardError({ error, retry }: DashboardErrorProps) {
     <div className="mx-auto max-w-2xl">
       <ErrorPanel
         title="No pudimos cargar esta sección"
-        description="Ocurrió un problema al mostrar la información. Intenta de nuevo o vuelve al panel principal."
+        description="Ocurrió un problema al mostrar la información. Intenta de nuevo o vuelve a Inicio."
         onRetry={retry}
         homeHref="/dashboard"
-        homeLabel="Volver al panel"
+        homeLabel="Volver a Inicio"
       />
     </div>
   );

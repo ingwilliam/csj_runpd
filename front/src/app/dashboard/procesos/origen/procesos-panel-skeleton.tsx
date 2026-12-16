@@ -7,25 +7,22 @@ export function ProcesosPanelSkeleton() {
       <div aria-hidden="true" className="animate-pulse space-y-6">
         <div className="h-4 w-64 rounded bg-slate-200" />
 
-        <div className="space-y-2">
-          <div className="h-8 w-80 rounded-lg bg-slate-200" />
-          <div className="h-4 w-96 max-w-full rounded bg-slate-200" />
-        </div>
+        <div className="h-64 rounded-3xl border border-corporativo-azul/10 bg-[#f8fbff]" />
 
-        <div className="h-36 rounded-2xl bg-white" />
-
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="space-y-4 rounded-2xl border border-corporativo-azul/10 bg-white p-5">
           <div className="h-6 w-72 rounded bg-slate-200" />
           <div className="h-4 w-56 rounded bg-slate-200" />
-          <div className="h-11 w-full max-w-xl rounded-lg bg-slate-200" />
+          <div className="h-11 w-full max-w-xl rounded-xl bg-slate-200" />
+          <div className="h-40 rounded-2xl bg-[#f8fbff]" />
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4 rounded-2xl border border-corporativo-azul/10 bg-white p-5">
+          <div className="h-6 w-64 rounded bg-slate-200" />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="h-11 w-full max-w-md rounded-lg bg-slate-200" />
             <div className="h-11 w-44 rounded-lg bg-slate-200" />
           </div>
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="space-y-2 rounded-2xl border border-corporativo-azul/10 bg-[#f8fbff] p-4">
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="flex items-center gap-4 py-3">
                 <div className="h-10 w-10 rounded-xl bg-slate-200" />

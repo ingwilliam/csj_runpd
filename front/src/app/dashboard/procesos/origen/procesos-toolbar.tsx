@@ -68,16 +68,16 @@ export function ProcesosToolbar({
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div className="space-y-1">
-          <h2 className="text-xl font-bold text-corporativo-azul">Procesos de la medida</h2>
-          <p className="text-sm text-slate-500">
+          <h2 className="text-lg font-bold text-corporativo-azul">Procesos de la medida</h2>
+          <p className="text-xs text-slate-500 sm:text-sm">
             {medida.procesosRegistrados} registrados · {medida.procesosPendientes} pendientes ·{" "}
             {medida.procesosEnviados} enviados · {medida.cupoDisponible} cupos disponibles
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-xl border border-corporativo-azul/10 bg-[#f8fbff] p-3 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
@@ -104,7 +104,7 @@ export function ProcesosToolbar({
             variant="outline"
             onClick={onEnviar}
             disabled={!puedeEnviar}
-            className="h-11 border-corporativo-azul/30 text-corporativo-azul hover:bg-corporativo-azul/5"
+            className="h-11 border-corporativo-azul/20 bg-white text-corporativo-azul hover:bg-corporativo-azul/5"
           >
             <Send />
             {puedeEnviar

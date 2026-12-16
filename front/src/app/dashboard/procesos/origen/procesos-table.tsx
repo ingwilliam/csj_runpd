@@ -28,7 +28,7 @@ export function ProcesosTable({
     <div className="overflow-x-auto rounded-2xl border border-corporativo-azul/10 bg-white shadow-sm">
       <table className="w-full min-w-[980px] border-collapse text-left text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+          <tr className="border-b border-corporativo-azul/10 bg-[#f8fbff] text-[11px] tracking-wide text-slate-500 uppercase">
             <th className="px-4 py-3 font-semibold">Código</th>
             <th className="px-4 py-3 font-semibold">Partes</th>
             <th className="px-4 py-3 font-semibold">Estado del proceso</th>

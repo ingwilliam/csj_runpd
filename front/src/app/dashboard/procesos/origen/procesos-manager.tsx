@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ClipboardList } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,6 +21,7 @@ import type {
   ProcesosPaginados,
   Proceso,
 } from "@/lib/backend/types";
+import { DashboardSummaryCard } from "../../dashboard-summary-card";
 import { ProcesosDespachoCard } from "../_components/procesos-despacho-card";
 import { ProcesosMedidaResumen } from "../_components/procesos-medida-resumen";
 import { eliminarProcesoAction, obtenerProcesosPendientesAction } from "./actions";
@@ -44,6 +46,7 @@ type ProcesosManagerProps = {
   procesos: ProcesosPaginados | null;
   seleccion: { medidaId: string; despachoOrigenId: string } | null;
   busqueda: string;
+  consejoSeccionalUsuarioNombre: string | null;
 };
 
 /** Gestión de procesos del despacho origen. */
@@ -54,6 +57,7 @@ export function ProcesosManager({
   procesos,
   seleccion,
   busqueda,
+  consejoSeccionalUsuarioNombre,
 }: ProcesosManagerProps) {
   const router = useRouter();
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
@@ -137,34 +141,32 @@ export function ProcesosManager({
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold text-corporativo-azul">
-          Registro de procesos de descongestión
-        </h1>
-        <p className="text-sm text-slate-500">
-          Seleccione la medida, registre los procesos con sus partes y envíelos al despacho destino.
-        </p>
-      </header>
-
-      <ProcesosDespachoCard
-        despachos={despachos}
-        seleccionado={despachoSeleccionado}
-        consejoSeccionalNombre={medidaSeleccionada?.consejoSeccionalNombre}
+      <DashboardSummaryCard
+        icon={<ClipboardList className="h-7 w-7" />}
+        title="Registro de procesos de descongestión"
+        subtitle="Seleccione la medida, registre los procesos con sus partes y envíelos al despacho destino. Puede realizar envíos parciales y continuar con el resto después."
+        allowWrap
+        context={
+          <ProcesosDespachoCard
+            despachos={despachos}
+            seleccionado={despachoSeleccionado}
+            consejoSeccionalNombre={
+              medidaSeleccionada?.consejoSeccionalNombre
+              ?? consejoSeccionalUsuarioNombre
+              ?? undefined
+            }
+          />
+        }
       />
 
       <section className="space-y-4 rounded-2xl border border-corporativo-azul/10 bg-white p-5 shadow-sm">
-        <div className="flex items-center gap-2 text-base font-semibold text-slate-800">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-corporativo-azul text-xs text-white">
-            1
-          </span>
-          Seleccione la medida de descongestión
-        </div>
+        <SectionTitle numero="1" titulo="Seleccione la medida de descongestión" />
 
         <select
           value={seleccionKey}
           onChange={(evento) => seleccionarMedida(evento.target.value)}
           disabled={medidas.length === 0 || isPending}
-          className="h-11 w-full max-w-xl rounded-lg border border-input bg-white px-3 text-sm text-slate-800 outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70"
+          className="h-11 w-full max-w-xl rounded-xl border border-corporativo-azul/15 bg-white px-3 text-sm text-slate-800 outline-none transition-colors focus-visible:border-corporativo-azul focus-visible:ring-3 focus-visible:ring-corporativo-azul/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-70"
           aria-label="Seleccionar medida de descongestión"
         >
           <option value="" disabled>
@@ -204,13 +206,8 @@ export function ProcesosManager({
       </section>
 
       {medidaSeleccionada ? (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2 text-base font-semibold text-slate-800">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-corporativo-azul text-xs text-white">
-              2
-            </span>
-            Gestione los procesos de la medida
-          </div>
+        <section className="space-y-4 rounded-2xl border border-corporativo-azul/10 bg-white p-5 shadow-sm">
+          <SectionTitle numero="2" titulo="Gestione los procesos de la medida" />
 
           <ProcesosToolbar
             medida={medidaSeleccionada}
@@ -238,7 +235,7 @@ export function ProcesosManager({
               />
             </>
           ) : (
-            <p className="rounded-2xl border border-dashed border-corporativo-azul/30 bg-white p-6 text-center text-slate-600">
+            <p className="rounded-xl border border-dashed border-corporativo-azul/25 bg-[#f8fbff] p-6 text-center text-sm text-slate-600">
               {busqueda
                 ? "No se encontraron procesos con ese criterio de búsqueda."
                 : "Aún no ha registrado procesos en esta medida. Use “Registrar proceso” para comenzar."}
@@ -317,10 +314,22 @@ export function ProcesosManager({
   );
 }
 
+/** Título numerado de cada paso del flujo de procesos. */
+function SectionTitle({ numero, titulo }: { numero: string; titulo: string }) {
+  return (
+    <div className="flex items-center gap-2.5 text-base font-semibold text-slate-800">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-corporativo-azul text-xs font-bold text-white">
+        {numero}
+      </span>
+      <h2>{titulo}</h2>
+    </div>
+  );
+}
+
 /** Mensaje informativo cuando no hay medidas habilitadas o despacho origen. */
 function MensajeEstado({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-xl border border-corporativo-amarillo/60 bg-corporativo-amarillo/20 px-3 py-2 text-sm text-corporativo-azul">
+    <p className="rounded-xl border border-corporativo-amarillo/60 bg-corporativo-amarillo/15 px-3 py-2 text-sm text-corporativo-azul">
       {children}
     </p>
   );

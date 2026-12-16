@@ -35,11 +35,11 @@ export function LogoutButton() {
     <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
       <AlertDialogTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           disabled={isPending}
           aria-label="Cerrar sesión"
           title="Cerrar sesión"
-          className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
+          className="h-8 rounded-full px-2.5 text-sm font-medium text-red-100 hover:bg-red-500/15 hover:text-white sm:px-3"
         >
           <LogOut />
           <span className="hidden sm:inline">Cerrar sesión</span>
@@ -49,7 +49,7 @@ export function LogoutButton() {
         <AlertDialogHeader>
           <AlertDialogTitle>¿Cerrar sesión?</AlertDialogTitle>
           <AlertDialogDescription>
-            Tendrás que volver a iniciar sesión para acceder al panel.
+            Tendrás que volver a iniciar sesión para acceder a Inicio.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -112,7 +112,8 @@ export function EnvioProcesosDialog({
           </span>
           <DialogTitle>Enviar procesos al despacho destino</DialogTitle>
           <DialogDescription>
-            Seleccione los procesos pendientes que se enviarán dentro de la medida.
+            Seleccione los procesos pendientes que se enviarán dentro de la medida. Puede enviar
+            un lote parcial y continuar con el resto después.
           </DialogDescription>
         </DialogHeader>
 

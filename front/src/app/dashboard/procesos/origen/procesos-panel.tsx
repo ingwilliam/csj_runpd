@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { RetryButton } from "@/components/retry-button";
 import {
   BackendError,
+  getPerfilInBackend,
   listCatalogosProcesosInBackend,
   listDespachosOrigenInBackend,
   listMedidasOrigenInBackend,
@@ -12,6 +13,7 @@ import type {
   CatalogosProcesos,
   DespachoProceso,
   MedidaOrigen,
+  Perfil,
   ProcesosPaginados,
 } from "@/lib/backend/types";
 import { ROLE_ADMINISTRADOR_DEL_DESPACHO } from "@/lib/auth/modules";
@@ -44,13 +46,21 @@ export async function ProcesosPanel({ searchParams }: ProcesosPanelProps) {
   let despachos: DespachoProceso[];
   let medidas: MedidaOrigen[];
   let catalogos: CatalogosProcesos;
+  let perfil: Perfil | null;
 
   // Paso 1: cargar los datos base de la pantalla en paralelo.
   try {
-    [despachos, medidas, catalogos] = await Promise.all([
+    [despachos, medidas, catalogos, perfil] = await Promise.all([
       listDespachosOrigenInBackend(session.token),
       listMedidasOrigenInBackend(session.token),
       listCatalogosProcesosInBackend(session.token),
+      getPerfilInBackend(session.token).catch((error: unknown) => {
+        if (error instanceof BackendError && error.status === 401) {
+          redirect("/login");
+        }
+        console.error("Error al consultar el perfil para procesos:", error);
+        return null;
+      }),
     ]);
   } catch (error) {
     return renderError(error, "No se pudieron cargar los procesos. Intenta más tarde.");
@@ -104,6 +114,7 @@ export async function ProcesosPanel({ searchParams }: ProcesosPanelProps) {
         procesos={procesos}
         seleccion={seleccion}
         busqueda={filtros.busqueda}
+        consejoSeccionalUsuarioNombre={perfil?.consejoSeccionalNombre ?? null}
       />
     </div>
   );
