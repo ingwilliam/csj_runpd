@@ -1,5 +1,3 @@
-using MailKit.Net.Smtp;
-using MailKit.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Runpd.Api.Features.Procesos.Contracts;
@@ -17,14 +15,17 @@ namespace Runpd.Api.Features.Procesos;
 public sealed class ProcesosController : ControllerBase
 {
     private readonly ProcesosService _servicio;
+    private readonly ILogger<ProcesosController> _logger;
 
     /// <summary>
     /// Inicializa el controlador de procesos.
     /// </summary>
     /// <param name="servicio">Servicio que ejecuta las operaciones de procesos.</param>
-    public ProcesosController(ProcesosService servicio)
+    /// <param name="logger">Registro de eventos del controlador.</param>
+    public ProcesosController(ProcesosService servicio, ILogger<ProcesosController> logger)
     {
         _servicio = servicio;
+        _logger = logger;
     }
 
     /// <summary>
@@ -288,11 +289,14 @@ public sealed class ProcesosController : ControllerBase
                 solicitud,
                 tokenCancelacion);
         }
-        catch (Exception excepcion) when (excepcion is SmtpCommandException
-            or AuthenticationException
-            or MimeKit.ParseException
-            or IOException)
+        catch (Exception excepcion)
         {
+            _logger.LogError(
+                excepcion,
+                "No se pudo enviar la notificación de procesos. Medida {MedidaId}, despacho origen {DespachoOrigenId}.",
+                medidaId,
+                despachoOrigenId);
+
             return StatusCode(
                 StatusCodes.Status502BadGateway,
                 new

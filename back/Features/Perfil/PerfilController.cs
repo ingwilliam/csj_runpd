@@ -131,6 +131,10 @@ public sealed class PerfilController : ControllerBase
             usuario.PrimerApellido,
             usuario.SegundoApellido,
             usuario.CorreoElectronico,
-            roles);
+            roles,
+            usuario.ConsejoSeccionalId,
+            usuario.ConsejoSeccional?.Nombre,
+            usuario.DespachoId,
+            usuario.Despacho?.Nombre);
     }
 }

@@ -119,6 +119,8 @@ public sealed class PerfilService
         return await _contexto.Usuarios
             .Include(usuario => usuario.Roles)
             .ThenInclude(asignacion => asignacion.Rol)
+            .Include(usuario => usuario.ConsejoSeccional)
+            .Include(usuario => usuario.Despacho)
             .SingleOrDefaultAsync(
                 usuario => usuario.Id == id && usuario.Activo,
                 tokenCancelacion);

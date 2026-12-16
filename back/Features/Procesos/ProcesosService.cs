@@ -57,25 +57,27 @@ public sealed class ProcesosService
             return null;
         }
 
-        // Paso 1: obtener el despacho asignado al usuario.
-        var despachoId = await _contexto.Usuarios
+        // Paso 1: obtener el despacho y el consejo asignados al usuario.
+        var asignacionUsuario = await _contexto.Usuarios
             .AsNoTracking()
             .Where(usuario => usuario.Id == usuarioId && usuario.Activo)
-            .Select(usuario => usuario.DespachoId)
+            .Select(usuario => new { usuario.DespachoId, usuario.ConsejoSeccionalId })
             .SingleOrDefaultAsync(tokenCancelacion);
 
-        if (despachoId is null)
+        if (asignacionUsuario?.DespachoId is not Guid despachoId
+            || asignacionUsuario.ConsejoSeccionalId is not Guid consejoSeccionalId)
         {
             return Array.Empty<MedidaOrigenResponse>();
         }
 
-        // Paso 2: filtrar las medidas notificadas, activas y no vencidas.
+        // Paso 2: filtrar las medidas notificadas, activas, no vencidas y del mismo consejo.
         var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
         var medidasValidas = await _contexto.MedidasDescongestion
             .AsNoTracking()
             .Where(medida => medida.Activo
                 && medida.Estado == EstadoMedidaNotificada
-                && medida.FechaFin >= hoy)
+                && medida.FechaFin >= hoy
+                && medida.ConsejoSeccionalId == consejoSeccionalId)
             .Select(medida => medida.Id)
             .ToListAsync(tokenCancelacion);
 
@@ -88,7 +90,7 @@ public sealed class ProcesosService
         var origenesDelUsuario = await _contexto.MedidasDistribuciones
             .AsNoTracking()
             .Where(distribucion => medidasValidas.Contains(distribucion.MedidaId)
-                && distribucion.DespachoOrigenId == despachoId.Value)
+                && distribucion.DespachoOrigenId == despachoId)
             .Select(distribucion => new { distribucion.MedidaId, distribucion.DespachoOrigenId })
             .Distinct()
             .ToListAsync(tokenCancelacion);
@@ -185,7 +187,7 @@ public sealed class ProcesosService
             return new ResultadoListadoProcesos(EstadoOperacionProceso.UsuarioNoEncontrado, null);
         }
 
-        if (!await TieneAsignacionAsync(usuarioId, despachoOrigenId, tokenCancelacion))
+        if (!await TieneAsignacionAsync(usuarioId, despachoOrigenId, null, tokenCancelacion))
         {
             return new ResultadoListadoProcesos(EstadoOperacionProceso.UsuarioSinAsignacion, null);
         }
@@ -194,6 +196,15 @@ public sealed class ProcesosService
         if (medida is null)
         {
             return new ResultadoListadoProcesos(EstadoOperacionProceso.MedidaNoEncontrada, null);
+        }
+
+        if (!await TieneAsignacionAsync(
+            usuarioId,
+            despachoOrigenId,
+            medida.ConsejoSeccionalId,
+            tokenCancelacion))
+        {
+            return new ResultadoListadoProcesos(EstadoOperacionProceso.UsuarioSinAsignacion, null);
         }
 
         // Paso 1: limitar los procesos a las distribuciones del despacho origen.
@@ -295,7 +306,20 @@ public sealed class ProcesosService
             return new ResultadoProceso(EstadoOperacionProceso.DistribucionNoValida, null);
         }
 
-        if (!await TieneAsignacionAsync(usuarioId, distribucion.DespachoOrigenId, tokenCancelacion))
+        var medida = await _contexto.MedidasDescongestion
+            .AsNoTracking()
+            .SingleOrDefaultAsync(medidaActual => medidaActual.Id == proceso.MedidaId, tokenCancelacion);
+
+        if (medida is null)
+        {
+            return new ResultadoProceso(EstadoOperacionProceso.MedidaNoEncontrada, null);
+        }
+
+        if (!await TieneAsignacionAsync(
+            usuarioId,
+            distribucion.DespachoOrigenId,
+            medida.ConsejoSeccionalId,
+            tokenCancelacion))
         {
             return new ResultadoProceso(EstadoOperacionProceso.UsuarioSinAsignacion, null);
         }
@@ -552,7 +576,20 @@ public sealed class ProcesosService
             return new ResultadoProceso(EstadoOperacionProceso.DistribucionNoValida, null);
         }
 
-        if (!await TieneAsignacionAsync(usuarioId, distribucion.DespachoOrigenId, tokenCancelacion))
+        var medida = await _contexto.MedidasDescongestion
+            .AsNoTracking()
+            .SingleOrDefaultAsync(medidaActual => medidaActual.Id == proceso.MedidaId, tokenCancelacion);
+
+        if (medida is null)
+        {
+            return new ResultadoProceso(EstadoOperacionProceso.MedidaNoEncontrada, null);
+        }
+
+        if (!await TieneAsignacionAsync(
+            usuarioId,
+            distribucion.DespachoOrigenId,
+            medida.ConsejoSeccionalId,
+            tokenCancelacion))
         {
             return new ResultadoProceso(EstadoOperacionProceso.UsuarioSinAsignacion, null);
         }
@@ -823,8 +860,10 @@ public sealed class ProcesosService
         var idsDestinos = distribuciones.Select(distribucion => distribucion.DespachoDestinoId).Distinct().ToList();
         var usuarios = await _contexto.Usuarios
             .AsNoTracking()
-            .Where(usuario => usuario.DespachoId != null
+            .Where(usuario => usuario.Activo
+                && usuario.DespachoId != null
                 && idsDestinos.Contains(usuario.DespachoId.Value)
+                && usuario.ConsejoSeccionalId == medidaInfo.Medida.ConsejoSeccionalId
                 && usuario.Roles.Any(asignacion =>
                     asignacion.Rol.Nombre == RolesConocidos.AdministradorDespacho))
             .ToListAsync(tokenCancelacion);
@@ -1013,7 +1052,11 @@ public sealed class ProcesosService
             return new ContextoOrigen(EstadoOperacionProceso.MedidaNoDisponible, null, null, null);
         }
 
-        if (!await TieneAsignacionAsync(usuarioId, despachoOrigenId, tokenCancelacion))
+        if (!await TieneAsignacionAsync(
+            usuarioId,
+            despachoOrigenId,
+            medida.ConsejoSeccionalId,
+            tokenCancelacion))
         {
             return new ContextoOrigen(EstadoOperacionProceso.UsuarioSinAsignacion, null, null, null);
         }
@@ -1288,10 +1331,11 @@ public sealed class ProcesosService
             .AnyAsync(usuario => usuario.Id == usuarioId && usuario.Activo, tokenCancelacion);
     }
 
-    // Comprueba si el usuario tiene asignado el despacho origen.
+    // Comprueba si el usuario tiene asignado el despacho origen y, si se indica, su consejo seccional.
     private async Task<bool> TieneAsignacionAsync(
         Guid usuarioId,
         Guid despachoOrigenId,
+        Guid? consejoSeccionalId,
         CancellationToken tokenCancelacion)
     {
         return await _contexto.Usuarios
@@ -1299,7 +1343,9 @@ public sealed class ProcesosService
             .AnyAsync(
                 usuario => usuario.Id == usuarioId
                     && usuario.Activo
-                    && usuario.DespachoId == despachoOrigenId,
+                    && usuario.DespachoId == despachoOrigenId
+                    && (consejoSeccionalId == null
+                        || usuario.ConsejoSeccionalId == consejoSeccionalId),
                 tokenCancelacion);
     }
 
